@@ -2,31 +2,59 @@
 //  OrbionApp.swift
 //  Orbion
 //
-//  Created by Jaff on 3. 5. 2026..
-//
 
 import SwiftUI
 import SwiftData
 
 @main
 struct OrbionApp: App {
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Item.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+    let container: ModelContainer
 
+    init() {
         do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
+            let schema = Schema(OrbionSchema.allModels)
+            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+            container = try ModelContainer(for: schema, configurations: [config])
         } catch {
             fatalError("Could not create ModelContainer: \(error)")
         }
-    }()
+    }
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
         }
-        .modelContainer(sharedModelContainer)
+        .modelContainer(container)
+        .commands {
+            SidebarCommands()
+            CommandGroup(after: .newItem) {
+                Button("Add App…") {
+                    NotificationCenter.default.post(name: .orbionShowAddApp, object: nil)
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            }
+            CommandMenu("Sync") {
+                Button("Sync Now") {
+                    NotificationCenter.default.post(name: .orbionSyncNow, object: nil)
+                }
+                .keyboardShortcut("r", modifiers: [.command])
+                Button("Generate Weekly Plan") {
+                    NotificationCenter.default.post(name: .orbionGeneratePlan, object: nil)
+                }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
+            }
+        }
+
+        Settings {
+            SettingsView()
+                .modelContainer(container)
+        }
     }
+}
+
+extension Notification.Name {
+    static let orbionShowAddApp = Notification.Name("orbion.showAddApp")
+    static let orbionSyncNow = Notification.Name("orbion.syncNow")
+    static let orbionGeneratePlan = Notification.Name("orbion.generatePlan")
+    static let orbionRequestRemoveApp = Notification.Name("orbion.requestRemoveApp")
 }
