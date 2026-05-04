@@ -35,9 +35,22 @@ struct KeywordGapCandidate: Identifiable, Sendable {
 }
 
 enum KeywordGapAnalyzer {
+    /// Cap result count — the UI is only useful when the list is actionable.
+    private static let maxCandidates = 100
+    /// Only the top-N competitors by score feed the analyzer. Long-tail
+    /// competitors mostly contribute noise and they balloon the phrase set.
+    private static let maxCompetitorsToAnalyze = 30
+    /// Require ≥N competitors to share a phrase before it counts as a gap.
+    private static let minMentionCount = 3
+
     static func analyze(app: TrackedApp) -> [KeywordGapCandidate] {
-        let competitors = app.competitors.filter { $0.status == .active }
-        guard !competitors.isEmpty else { return [] }
+        let allActive = app.competitors.filter { $0.status == .active }
+        guard !allActive.isEmpty else { return [] }
+        // Limit to top-N by score so a flood of low-signal SERP competitors
+        // doesn't dominate the analysis.
+        let competitors = allActive
+            .sorted { (NSDecimalNumber(decimal: $0.competitorScore).doubleValue) > (NSDecimalNumber(decimal: $1.competitorScore).doubleValue) }
+            .prefix(maxCompetitorsToAnalyze)
 
         let trackedKeywords = Set(
             app.trackedKeywords
@@ -78,9 +91,9 @@ enum KeywordGapAnalyzer {
             }
         }
 
-        // Build candidates that ≥2 competitors agree on.
+        // Build candidates that ≥minMentionCount competitors agree on.
         var candidates: [KeywordGapCandidate] = []
-        for (phrase, owners) in phraseOwners where owners.count >= 2 {
+        for (phrase, owners) in phraseOwners where owners.count >= minMentionCount {
             let topScore = owners.compactMap { competitorScores[$0] }.max() ?? 0
             candidates.append(KeywordGapCandidate(
                 keyword: phrase,
@@ -91,26 +104,25 @@ enum KeywordGapAnalyzer {
         }
 
         // Sort: highest mention count first, break ties by competitor score.
-        return candidates.sorted {
+        let sorted = candidates.sorted {
             if $0.competitorMentionCount != $1.competitorMentionCount {
                 return $0.competitorMentionCount > $1.competitorMentionCount
             }
             return $0.topCompetitorScore > $1.topCompetitorScore
         }
+        return Array(sorted.prefix(maxCandidates))
     }
 
     // MARK: - Tokenization
 
-    /// Returns 1-grams and 2-grams from the input text, filtered to plausible
-    /// keyword candidates (no stopwords, length ≥ 4 chars, no leading digits).
+    /// Returns 2-grams from the input text. 1-grams are too noisy to be useful
+    /// gap candidates — common verbs/adjectives like "amazing", "reach",
+    /// "celebrate" overlap across many app listings without indicating real
+    /// keyword opportunities. Bigrams encode intent ("anywhere anytime",
+    /// "offline player") and surface targetable phrases.
     private static func candidatePhrases(from text: String) -> Set<String> {
         let words = tokens(from: text).filter { isAcceptableToken($0) }
         var phrases = Set<String>()
-        // 1-grams
-        for word in words {
-            phrases.insert(word)
-        }
-        // 2-grams
         for i in 0..<max(0, words.count - 1) {
             let bigram = "\(words[i]) \(words[i + 1])"
             phrases.insert(bigram)
@@ -132,12 +144,21 @@ enum KeywordGapAnalyzer {
 
     private static let stopwords: Set<String> = [
         "the", "and", "for", "with", "from", "that", "this", "your", "you", "are", "any",
-        "app", "apps", "all", "our", "out", "use", "using", "make", "made", "every",
-        "more", "most", "into", "over", "very", "much", "about", "other", "their",
-        "what", "when", "while", "than", "such", "just", "also", "some", "have", "has",
-        "best", "free", "easy", "simple", "today", "still", "still", "these", "those",
-        "first", "every", "perfect", "great", "ever", "never", "always", "would", "could",
-        "should", "really", "things", "like", "well", "find", "help", "want", "need",
+        "app", "apps", "all", "our", "out", "use", "using", "used", "make", "made", "every",
+        "more", "most", "into", "over", "very", "much", "about", "other", "their", "them",
+        "what", "when", "while", "than", "such", "just", "also", "some", "have", "has", "had",
+        "best", "free", "easy", "simple", "today", "still", "these", "those", "they",
+        "first", "perfect", "great", "ever", "never", "always", "would", "could",
+        "should", "really", "things", "thing", "like", "well", "find", "help", "want", "need",
         "anything", "everything", "something", "available", "right", "around",
+        "amazing", "awesome", "love", "loved", "loves", "incredible", "fantastic",
+        "celebrate", "celebrating", "visuals", "understand", "understanding", "reach",
+        "which", "where", "here", "there", "down", "without", "within", "across",
+        "good", "better", "fast", "faster", "fastest", "quick", "quickly", "quickest",
+        "smart", "smarter", "smartest", "easier", "easiest", "powerful", "powerfully",
+        "feature", "features", "premium", "advanced", "modern", "design", "designed",
+        "experience", "experiences", "support", "supports", "supported",
+        "music", "song", "songs", "audio", "video", "image", "images", "photo", "photos",
+        "lets", "let's", "able", "many", "only", "even", "now", "new", "newest",
     ]
 }

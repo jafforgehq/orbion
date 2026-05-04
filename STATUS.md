@@ -1,166 +1,128 @@
 # Orbion — Build Status
 
-A snapshot of where the macOS app stands today. Read alongside `orbion_macos_v1_spec.md` (the design source-of-truth) and `README.md` (planned, not yet written — see below).
+A snapshot of where the macOS app stands today. Read alongside `orbion_macos_v1_spec.md` for the original design source-of-truth (note: the v1 spec is broader than the current shipped scope).
 
 **Last updated:** 2026-05-03
-**Build state:** Compiles clean, app launches, ~6,500 lines of Swift across 50 files.
-**Deployment target:** macOS 15.1+ (project is set to 26.4 — Apple Silicon assumed).
+**Build state:** Compiles clean, app launches, ~7,100 lines of Swift across 45 files.
+**Deployment target:** macOS 15.1+ (Apple Silicon assumed). Foundation Models code paths are gated with `@available(macOS 26, *)` and fall back silently to heuristic generators on Sequoia.
+**Audience:** pre-PMF indie developers — solo or small teams iterating fast on a new app.
 
 ---
 
-## 1. What's built and working end-to-end
+## What Orbion is now
 
-### Foundation
-- `Orbion/Models/Models.swift` — 17 SwiftData models (TrackedApp, TrackedKeyword, KeywordRanking, KeywordPopularity with a multi-source `provider` field, SerpSnapshot/SerpResult, Competitor + CompetitorKeywordOverlap, AppMetadataSnapshot, Review + ReviewTheme, ASOExperiment + ASOExperimentKeyword, WeeklyASOReport, AIGenerationLog, UserSettings singleton, KeywordResearchSnapshot). All cascade rules wired so deleting a tracked app cleans up everything.
+A focused, on-device ASO copilot for indie devs. Tracks ranks, mines reviews, suggests metadata copy via Apple Foundation Models — all locally, no API keys, no signups beyond adding the user's first App Store URL.
+
+**Tabs in the app detail view:** Overview · Keywords · Gaps · Competitors · Reviews · Weekly Plan
+**Sidebar:** Dashboard + tracked apps
+**Settings:** General · AI · Data
+**External APIs:** iTunes public only (no auth, no setup)
+**AI:** Foundation Models on-device (macOS 26+); heuristic fallback otherwise
+**Notifications:** native macOS — rank crashes, competitor changes, 1-star reviews
+
+---
+
+## 1. Foundations
+
+- `Orbion/Models/Models.swift` — SwiftData models: TrackedApp, TrackedKeyword, KeywordRanking, KeywordPopularity (single provider: Demand Index), SerpSnapshot/SerpResult, Competitor + CompetitorKeywordOverlap, AppMetadataSnapshot, Review + ReviewTheme, WeeklyASOReport, AIGenerationLog, UserSettings singleton.
 - `Orbion/iTunes/` — Lookup, Search, Reviews-RSS clients, all actor-based, all global (no auth).
-- `Orbion/Utilities/` — `Hashing` (SHA-256 via CryptoKit), `DateMath` (UTC week math), `Country` (50-market table with flags), `Keychain` (Security framework wrapper, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`), `ArrayChunked`.
+- `Orbion/Utilities/` — Hashing, DateMath, Country (50-market table), Keychain, ArrayChunked.
 - `Orbion/Diff/MetadataDiffer.swift` — content-hash + change detection for snapshots.
-- `Orbion/Scoring/` — `CompetitorScorer`, `OpportunityScorer`, `KeywordResearchAnalyzer` (verdicts: wide_open / workable / saturated / brutal), `ExperimentConfidenceScorer`, `DemandIndexScorer`, `KeywordGapAnalyzer`.
+- `Orbion/Scoring/` — CompetitorScorer, OpportunityScorer, KeywordResearchAnalyzer, KeywordGapAnalyzer, DemandIndexScorer.
 
-### Sync orchestration
-- `Sync/SyncCoordinator.swift` runs five sweeps in order on every refresh:
-  1. **Rank tracking** — fans out one iTunes search per unique `(keyword, country)`, persists SerpSnapshot + SerpResult, writes KeywordRanking per app, updates competitor overlaps.
-  2. **Metadata snapshot** — diff against latest, insert only if content hash changed or >20h elapsed.
-  3. **Reviews** — RSS pull, dedupe by Apple's source review GUID.
-  4. **Apple Search Ads popularity** — only when credentials are configured; refreshes per keyword every 7 days.
-  5. **Orbion Demand Index** — derived from SERP characteristics, runs every 24h.
-  6. **Reddit demand signal** — counts recommendation-intent mentions over 90 days, refreshes per keyword every 7 days, throttled to 1 req/sec.
-- Manual `Sync Now` (⌘R), `Check Now` per-keyword button, on-open warm read.
+## 2. Sync orchestration
+
+- `Sync/SyncCoordinator.swift` — three sweeps: rank tracking → metadata snapshot → reviews → demand index.
+- Auto-sync on app launch (≥2h cooldown) + after adding a new app.
+- Manual `Sync Now` (⌘R) and per-keyword "Check Now" still available.
 - `Sync/CompetitorDiscovery.swift` — auto-creates Competitor rows from top-50 SERP results, recomputes scores after every sweep.
-- `Sync/UserSettingsRepository.swift` — singleton accessor, ensures the settings row exists.
-- `Sync/NotificationManager.swift` — `UNUserNotificationCenter` wrapper, asks for permission on first launch.
-- `Sync/BackgroundSyncScheduler.swift` — `SMAppService` registration scaffold (helper target not yet shipped).
+- `Sync/NotificationManager.swift` — `UNUserNotificationCenter` wrapper. Posts on rank crash >20 positions, competitor metadata change, 1-star reviews.
+- `Sync/UserSettingsRepository.swift` — singleton accessor.
 
-### AI layer
-- `AI/WeeklyPlanGenerator.swift` — heuristic plan as the deterministic source of truth (executive summary, wins, losses, competitor observations, opportunity keywords, recommended metadata test, keywords to avoid, next actions, full markdown). Tries Foundation Models to rewrite the prose sections; falls back silently on failure.
-- `AI/ReviewClusterer.swift` — Foundation Models clustering (batches of 30), keyword-bucket fallback covering 15 common themes (crashes, slow loading, dark mode requests, iCloud sync, missing widgets, etc.).
-- `AI/KeywordSuggester.swift` — heuristic seed keywords from name + category + description bigrams.
-- `AI/FoundationModelsClient.swift` — `import FoundationModels` wrapped in `#if canImport`. `@Generable` types for FMWeeklyPlan, FMReviewClustering, FMKeywordSuggestions. Availability check via `SystemLanguageModel.default.availability`.
+## 3. AI layer (Foundation Models on-device)
 
-### Apple Search Ads (Phase 6, complete but verifiable only in supported regions)
-- `SearchAds/SearchAdsJWT.swift` — ES256 signing in CryptoKit.
-- `SearchAds/SearchAdsOAuthClient.swift` — actor with token cache + 401 refresh.
-- `SearchAds/SearchAdsClient.swift` — v5 API: `acls`, `popularity`, `recommendation`. Adds `X-AP-Context: orgId=…` header.
-- `SearchAds/SearchAdsCredentials.swift` — bridges UserSettings + Keychain.
-- `Views/SearchAdsOnboardingSheet.swift` — 5-step guided flow with .p8 file picker, auto-extracts Key ID from filename, live verifies against Apple before saving.
-- Settings → Search Ads tab: status, connect / reconnect / disconnect.
+- `AI/FoundationModelsClient.swift` — `import FoundationModels` wrapped in `#if canImport`. `@Generable` types for FMWeeklyPlan, FMReviewClustering, FMKeywordSuggestions, FMReviewReply, FMMetadataRewrite, FMReviewKeywords. Availability gated with `@available(macOS 26, *)`.
+- `AI/KeywordSuggester.swift` — FM-first; falls back to heuristic. Used during app import.
+- `AI/ReviewClusterer.swift` — FM clustering, keyword-bucket fallback (15 common themes).
+- `AI/ReviewReplyDrafter.swift` — drafts a single reply per review, tone adapts to star rating.
+- `AI/MetadataRewriter.swift` — generates 3–5 candidate strings for title / subtitle / keywords / description with character counts and covered-keyword chips.
+- `AI/ReviewKeywordExtractor.swift` — pulls user-vocabulary keywords from up to 60 recent reviews.
+- `AI/WeeklyPlanGenerator.swift` — heuristic plan as deterministic source of truth, FM enrichment of prose sections.
 
-### Reddit demand signal
-- `Reddit/RedditClient.swift` — public JSON, polite User-Agent, 429 handling.
-- `Reddit/RedditDemandSignalAggregator.swift` — query pattern `("best X app" OR "recommend X app" OR "looking for X app")`, 90-day window, count → 0..100 score.
+## 4. UI
 
-### Subscription gating
-- `Subscription/PlanLimits.swift` — Free vs Pro quotas (apps, keywords, competitors, history days, weekly plan, metadata diffs, etc.).
-- `Subscription/SubscriptionManager.swift` — reads `Transaction.currentEntitlements` (no-op until App Store Connect SKUs exist) + dev-mode override toggle in Settings.
-- `Subscription/PaywallSheet.swift` — soft paywall sheet (purchase button disabled until SKUs are live).
-
-### UI
-- `Views/RootView.swift` — `NavigationSplitView`, sidebar with apps, dashboard / research / per-app drill-in, right-click context menu on apps with "Open in App Store" + "Remove from Orbion…", confirmation dialog summarizes cascade.
+- `Views/RootView.swift` — `NavigationSplitView`, sidebar with apps, dashboard / per-app drill-in. Auto-sync on launch.
 - `Views/OnboardingView.swift` — welcome → country picker → add first app → done.
-- `Views/AddAppView.swift` — paste URL/ID, country picker, look-up preview, plan-limit gate, duplicate detection.
-- `Views/DashboardView.swift` — greeting, stats row (apps / keywords / competitors / reviews), today's signal (top movements), sync card.
-- `Views/SettingsView.swift` — six tabs: General, AI, Search Ads, DeepL, Subscription, Data.
-- `Views/AppDetailView.swift` — segmented tab picker for Overview / Keywords / Gaps / Competitors / Reviews / Experiments / Weekly Plan / Metadata. Toolbar ⋯ menu with Open in App Store + Remove.
+- `Views/AddAppView.swift` — paste URL/ID, country picker, look-up preview, duplicate detection. Triggers full sync after add.
+- `Views/DashboardView.swift` — greeting, stats row, today's signal, sync card.
+- `Views/SettingsView.swift` — three tabs: General, AI, Data.
+- `Views/AppDetailView.swift` — segmented tab picker for the six tabs. Toolbar has "Rewrite with AI" button + Open in App Store / Remove menu.
 - `Views/Tabs/OverviewTab.swift` — stats, quick actions, top 5 rank movements.
-- `Views/Tabs/KeywordsTab.swift` — sortable table with Demand column (multi-source: ASA / DI / RD badges), 7d delta pill, push navigation to keyword detail, Add row, Search Ads connection banner, Apple-suggested keywords chip strip.
-- `Views/KeywordDetailView.swift` — SwiftUI Charts trend (30/90/180-day toggle), top-10 SERP from latest snapshot, Check-Now button.
-- `Views/Tabs/CompetitorsTab.swift` — sortable table, push navigation to detail.
-- `Views/CompetitorDetailView.swift` — stats, shared keywords table, metadata diff timeline, toolbar shortcut to Visual Timeline + ignore/restore action.
-- `Views/Tabs/ReviewsTab.swift` — theme chips (cluster button), reviews list with star ratings + country flags + version.
-- `Views/Tabs/ExperimentsTab.swift` — list, "New experiment" sheet (target keyword multi-select), Mark Implemented / Analyze Now actions, confidence label.
-- `Views/Tabs/MetadataTab.swift` — Text-diff list and Visual-timeline view (segmented picker).
-- `Views/VisualTimelineView.swift` — horizontal icon timeline, screenshot strips per snapshot, side-by-side Before/After comparison sheet.
-- `Views/Tabs/WeeklyPlanTab.swift` — eligibility check, markdown rendering of latest plan, generate button.
-- `Views/Tabs/GapAnalysisTab.swift` — gap candidates with one-click Track buttons + confidence pills.
-- `Views/ResearchView.swift` — single-market mode + compare-markets mode (10-country fan-out via `withTaskGroup`), recent searches history.
+- `Views/Tabs/KeywordsTab.swift` — sortable table with Demand column (Demand Index badge), 7d delta pill, Add row, "Suggested from reviews" chip strip.
+- `Views/KeywordDetailView.swift` — Demand sources card, SwiftUI Charts trend (30/90/180-day toggle), top-10 SERP, Check-Now button.
+- `Views/Tabs/CompetitorsTab.swift` — sortable table, push navigation to CompetitorDetailView.
+- `Views/CompetitorDetailView.swift` — stats, shared keywords table, recent metadata changes (inline diff list), ignore/restore.
+- `Views/Tabs/ReviewsTab.swift` — theme chips (cluster button), reviews list with star ratings + country flags + version + per-review **Draft reply** button.
+- `Views/Tabs/WeeklyPlanTab.swift` — eligibility check, structured "Recommended test" card with **Copy proposed text** button + markdown rendering of the latest plan.
+- `Views/Tabs/GapAnalysisTab.swift` — gap candidates with one-click Track buttons + confidence pills. Cached via `.task(id:)`.
+- `Views/MetadataRewriterSheet.swift` — sheet for the "Rewrite with AI" toolbar action: pick field + 1–5 target keywords → 3–5 FM candidates with char counts and Copy button per candidate.
 
-### Project setup
+## 5. Project setup
+
 - `Orbion.entitlements` — sandbox + network.client + user-selected.read-only.
-- `project.pbxproj` — `ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES` (the build setting that overrides the entitlements file in modern Xcode).
+- `project.pbxproj` — `ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES`.
 - Bundle ID: `jafforge.Orbion`. Code signing automatic, team `R9QFVTDHY5`.
 
 ---
 
-## 2. What works in the running app
+## What was removed (and why)
 
-Verified by launching the built `.app`:
+The app was originally scoped much wider; this is what came off the chopping block to keep it focused on pre-PMF indie devs:
 
-- App launches clean. No crashes.
-- Onboarding flow completes (welcome → country → add app → done).
-- Add App: paste an App Store URL → preview card with icon + dev + rating → Add to Orbion → app appears in sidebar → seeds 6-12 paused keyword suggestions.
-- Sidebar right-click on an app → Open in App Store / Remove from Orbion (with cascade summary).
-- Sync Now from anywhere.
-- Keyword research single-market and compare-markets both run.
-- Reviews tab populates after sync.
-- Theme clustering produces themes (heuristic path; FM path requires Apple Intelligence enabled).
-- Weekly plan generates (heuristic; FM enrichment if available).
-- Demand Index column populates after the first daily sweep.
+| Removed | Why |
+|---|---|
+| **Reddit demand signal** | Noisy English-only signal, fragile (Reddit can clamp the public JSON), 1-req/sec throttling slowed sweeps. Demand Index covers the same gap without external API dependency. |
+| **Apple Search Ads integration** | Region-locked (Bosnia + ~half the world don't have it). 5-step .p8/JWT/OAuth onboarding was real friction for users who got nothing back. |
+| **App Store Connect API integration** | Same JWT setup friction. Only valuable for apps with >250 reviews; pre-PMF apps have <50. RSS handles them. |
+| **Experiments tab + ASOExperiment model + scorer** | Real ASO experiments need stable rank baselines and weeks of data. Pre-PMF devs iterate faster than experiment tracking supports. The Rewriter sheet's Copy button is the actual workflow. |
+| **Metadata tab + Visual Timeline** | Snapshots are still collected (gap analysis + competitor detail use them), but the dedicated tab + visual timeline added UI without proportional value. CompetitorDetailView shows recent diffs inline. |
+| **Subscription / PlanLimits / PaywallSheet / SubscriptionManager** | No SKUs in App Store Connect yet. The whole gating system was scaffold for a paid version that doesn't exist. Re-add when shipping. |
+| **Research view + KeywordResearchSnapshot** | Power-user feature. Pre-PMF devs track *their* app's keywords, not exploring random ones. |
+| **DeepL settings tab** | Pure placeholder, never implemented. |
 
----
-
-## 3. What's partial or untested
-
-| Area | State | Notes |
-|---|---|---|
-| **Apple Search Ads** | Code complete, region-locked | Bosnia (and ~half the world) doesn't have ASA. The Demand Index + Reddit signal cover this gap. |
-| **Foundation Models** | Code complete, requires Apple Intelligence | Falls back silently to heuristic on any failure or unavailability. Not yet runtime-verified on a system with AI enabled. |
-| **CloudKit sync** | Schema is CloudKit-compatible; container is local-only | Flip `ModelConfiguration` to `.private(.init(...))` once iCloud capability is provisioned in App Store Connect. |
-| **StoreKit 2 purchase flow** | `SubscriptionManager.refresh` reads entitlements; UI dev-override works | Real purchases need the SKUs registered: `app.orbion.pro.monthly`, `app.orbion.pro.annual`. |
-| **SMAppService background sync** | Scheduler scaffold present | Helper target (`SyncRunner` CLI bundled inside the app) not yet built. App must be open for sync to fire today. |
-| **DeepL localization** | Settings tab placeholder exists | Phase 10 — client + UI not started. |
-| **Reddit signal in UI** | Stored, displayed in Demand column with `RD` badge | The 1-req/sec throttle means a 50-keyword sweep takes ~50s; consider parallelizing if it bites. |
-| **Push from Foundation Models macOS 15** | Conditional compile with `#if canImport(FoundationModels)` | Compiles even if the framework is missing; runtime behavior verified only on macOS where the SDK is present. |
-| **App Store Connect API** | Not started | Future enhancement (spec §14). |
+Net result: ~1,500 lines removed, conceptual surface area dropped substantially. One demand source (DI), no external API auth setup, three Settings tabs.
 
 ---
 
-## 4. Known issues / things to watch
+## Future updates — high-leverage adds
 
-- **SourceKit lag**: the live diagnostics in Xcode often show "Cannot find type X in scope" right after adding files because the live index hasn't refreshed. A real build clears them. If you see them, check `xcodebuild` output before debugging.
-- **`ENABLE_OUTGOING_NETWORK_CONNECTIONS` build setting** is the source of truth, not the .entitlements file. If you ever see "hostname could not be found" errors in the running app, that build setting was reset to NO somehow.
-- **Apple Search Ads JWT** uses Key ID for `kid` (not Team ID as some older docs show). Onboarding sheet auto-extracts it from `AuthKey_XXXXXXXXXX.p8` filenames.
-- **Reddit JSON** can return Cloudflare challenges if Reddit decides to clamp down. Currently uses an explicit polite User-Agent — if it stops working, swap to authenticated OAuth.
-- **`UserSettings.singletonID`** can't be referenced inside a SwiftData `#Predicate` macro (compiler bug); we query all and take `.first` instead, which is fine because there's only ever one row.
+When the app earns more scope, these are still the strongest candidates:
 
----
+1. **App Store Connect API integration (read-only).** When users have install volume, overlay installs / page views / conversion rate on rank trends. The killer ASO feature nobody else does well for indies. Add back only when there's user demand (pre-PMF apps don't have meaningful volume).
 
-## 5. Future updates — 10 ideas
+2. **Slack / Discord webhook alerts.** When a tracked keyword crashes >20 positions, when a competitor changes their subtitle, when a 1-star review lands. Native macOS alerts already exist; webhooks are a tiny addition.
 
-Ordered roughly by leverage. None of them are required for v1 ship; all of them would be unique vs Astro / AppTweak.
+3. **iOS companion app (read-only).** SwiftUI app that reads the same CloudKit container. Check ranks and read the latest weekly plan from anywhere.
 
-1. **App Store Connect API integration (read-only).** Once the user authenticates with their developer account, pull installs, proceeds, conversion-rate-from-views. Overlay on rank trends so you can finally answer "did the rank change move the needle?". The killer ASO feature nobody else does well.
+4. **Public share + PDF export of weekly plans.** Useful for indie devs sharing with co-founders / advisors / clients.
 
-2. **iOS companion app.** SwiftUI app that reads the same CloudKit container. No write actions — just check ranks and read the latest weekly plan from the toilet. The data model is already CloudKit-shaped; this is mostly UI.
+5. **Localization gap detector.** Cross-reference: which countries do you have rank data in vs which do you have a localized listing for? Pairs with DeepL when that's wanted.
 
-3. **Slack / Discord webhook alerts.** When a tracked keyword crashes >20 positions in 24h, when a competitor changes their subtitle, when a 1-star review lands. User pastes a webhook URL in Settings; Orbion POSTs JSON. Zero infrastructure on our side.
-
-4. **Apple Product Page Optimization (PPO) test tracker.** Apple's own A/B test feature reports results in App Store Connect; bring those into Orbion alongside our experiment tracker so they coexist.
-
-5. **Localization gap detector.** Cross-reference: which countries do you have rank data in vs which do you have a localized listing for? Surface "you're getting traffic in DE / FR / JP but only have an English listing — translate first." Pairs with DeepL when that ships.
-
-6. **Reviews → keyword extraction.** Foundation Models pulls keywords out of *what users actually call your app's features* in reviews. Often diverges from what you call them in marketing. Can surface as suggested tracked keywords.
-
-7. **Public share + PDF export of weekly plans.** Weekly plan → polished PDF or a `share.orbion.app/<token>` URL backed by CloudKit public DB. Useful for indie devs sharing with co-founders / advisors / clients.
-
-8. **Screenshot AI suggestions.** Foundation Models inspects competitor screenshots vs yours, suggests changes ("3 of your top 5 competitors lead with their dark mode screen — yours is buried at position 5"). Vision framework + on-device LLM.
-
-9. **Sherlocking radar.** Watch WWDC release notes, App Store featured stories, and Apple's own first-party app updates for features that compete with the user's app. Notify when a sherlocking-risk lands.
-
-10. **Multi-app comparison dashboard.** Pick 2-4 of your apps, see them side-by-side: rank totals, weekly plans next to each other, cross-keyword overlap (are you cannibalizing yourself?). Especially useful for indies running app families.
+6. **Sherlocking radar.** Watch WWDC / Apple updates for first-party features that compete with the user's app.
 
 ---
 
-## 6. File layout reference
+## File layout
 
 ```
 Orbion/
 ├── Orbion.xcodeproj/
-├── Orbion/                         # Swift target source (synchronized group)
+├── Orbion/                           # Swift target source
 │   ├── OrbionApp.swift
 │   ├── Orbion.entitlements
 │   ├── Assets.xcassets/
 │   ├── Models/
-│   │   └── Models.swift            # all 17 SwiftData @Model classes
+│   │   └── Models.swift              # all SwiftData @Model classes
 │   ├── iTunes/
 │   │   ├── AppStoreInputParser.swift
 │   │   ├── iTunesLookupClient.swift
@@ -170,7 +132,6 @@ Orbion/
 │   ├── Scoring/
 │   │   ├── CompetitorScorer.swift
 │   │   ├── DemandIndexScorer.swift
-│   │   ├── ExperimentConfidenceScorer.swift
 │   │   ├── KeywordGapAnalyzer.swift
 │   │   ├── KeywordResearchAnalyzer.swift
 │   │   └── OpportunityScorer.swift
@@ -179,21 +140,11 @@ Orbion/
 │   ├── AI/
 │   │   ├── FoundationModelsClient.swift
 │   │   ├── KeywordSuggester.swift
+│   │   ├── MetadataRewriter.swift
 │   │   ├── ReviewClusterer.swift
+│   │   ├── ReviewKeywordExtractor.swift
+│   │   ├── ReviewReplyDrafter.swift
 │   │   └── WeeklyPlanGenerator.swift
-│   ├── SearchAds/
-│   │   ├── SearchAdsClient.swift
-│   │   ├── SearchAdsCredentials.swift
-│   │   ├── SearchAdsJWT.swift
-│   │   ├── SearchAdsOAuthClient.swift
-│   │   └── SearchAdsTypes.swift
-│   ├── Reddit/
-│   │   ├── RedditClient.swift
-│   │   └── RedditDemandSignalAggregator.swift
-│   ├── Subscription/
-│   │   ├── PaywallSheet.swift
-│   │   ├── PlanLimits.swift
-│   │   └── SubscriptionManager.swift
 │   ├── Sync/
 │   │   ├── BackgroundSyncScheduler.swift
 │   │   ├── CompetitorDiscovery.swift
@@ -212,23 +163,19 @@ Orbion/
 │       ├── CompetitorDetailView.swift
 │       ├── DashboardView.swift
 │       ├── KeywordDetailView.swift
+│       ├── MetadataRewriterSheet.swift
 │       ├── OnboardingView.swift
-│       ├── ResearchView.swift
 │       ├── RootView.swift
-│       ├── SearchAdsOnboardingSheet.swift
 │       ├── SettingsView.swift
-│       ├── VisualTimelineView.swift
 │       └── Tabs/
 │           ├── CompetitorsTab.swift
-│           ├── ExperimentsTab.swift
 │           ├── GapAnalysisTab.swift
 │           ├── KeywordsTab.swift
-│           ├── MetadataTab.swift
 │           ├── OverviewTab.swift
 │           ├── ReviewsTab.swift
 │           └── WeeklyPlanTab.swift
 ├── OrbionTests/
 ├── OrbionUITests/
-├── orbion_macos_v1_spec.md         # design source-of-truth
-└── STATUS.md                       # this file
+├── orbion_macos_v1_spec.md           # original design source-of-truth
+└── STATUS.md                         # this file
 ```

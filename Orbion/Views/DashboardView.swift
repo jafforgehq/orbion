@@ -10,7 +10,11 @@ struct DashboardView: View {
     @Environment(\.modelContext) private var context
     let apps: [TrackedApp]
 
-    @State private var coordinatorProgress = SyncCoordinator.shared.progress
+    /// Reading the @Observable SyncProgress directly here makes SwiftUI
+    /// re-render the sync card whenever isRunning / processedCount /
+    /// currentStep changes. (Previously this was wrapped in `@State` which
+    /// broke observation — the card never updated mid-sync.)
+    private var progress: SyncProgress { SyncCoordinator.shared.progress }
 
     var body: some View {
         ScrollView {
@@ -54,19 +58,71 @@ struct DashboardView: View {
     }
 
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label("No apps yet", systemImage: "scope")
-        } description: {
-            Text("Add an App Store app to start tracking rankings, mining reviews, and generating ASO plans.")
-        } actions: {
+        VStack(spacing: 24) {
+            Image(systemName: "scope")
+                .font(.system(size: 56))
+                .foregroundStyle(.tint)
+            VStack(spacing: 8) {
+                Text("Welcome to Orbion")
+                    .font(.title.weight(.semibold))
+                Text("On-device App Store Optimization for indie developers.\nNo signups, no API keys, no cloud.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                featureRow(
+                    icon: "chart.line.uptrend.xyaxis",
+                    title: "Track ranks across markets",
+                    body: "Daily rank checks for every keyword you care about, automatic competitor discovery from the SERP."
+                )
+                featureRow(
+                    icon: "text.bubble.fill",
+                    title: "Mine reviews, draft replies",
+                    body: "Theme clustering surfaces what users complain about. One-click AI-drafted replies in your tone."
+                )
+                featureRow(
+                    icon: "sparkles",
+                    title: "AI writes your subtitle",
+                    body: "On-device Foundation Models drafts title / subtitle / description candidates that hit your target keywords."
+                )
+            }
+            .padding(20)
+            .frame(maxWidth: 480)
+            .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 12))
+
             Button {
                 NotificationCenter.default.post(name: .orbionShowAddApp, object: nil)
             } label: {
-                Label("Add App", systemImage: "plus")
+                Label("Add your first app", systemImage: "plus")
+                    .font(.body.weight(.medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
             }
             .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+
+            Text("Paste an App Store URL or numeric ID — Orbion takes it from there.")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
         }
-        .padding(60)
+        .padding(40)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func featureRow(icon: String, title: String, body: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(.tint)
+                .frame(width: 28, alignment: .center)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.medium))
+                Text(body).font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 
     private var statsRow: some View {
@@ -85,21 +141,37 @@ struct DashboardView: View {
         apps.reduce(0) { $0 + $1.reviews.count }
     }
 
+    @State private var signalNarrative: String?
+    @State private var loadingNarrative = false
+    @State private var narrativeAttempted = false
+
     private var movementsCard: some View {
         let movements = topMovements()
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Today's signal")
-                .font(.headline)
-            if movements.isEmpty {
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Text("Today's signal").font(.headline)
+                if loadingNarrative {
+                    ProgressView().controlSize(.small)
+                }
+            }
+
+            if let narrative = signalNarrative, !narrative.isEmpty {
+                // FM-written news brief — concrete, references actual keywords/ranks.
+                Text(narrative)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if movements.isEmpty {
                 Text("No rank movement to report yet — sync once to populate trend data.")
                     .foregroundStyle(.secondary)
             } else {
+                // Deterministic fallback list when FM is unavailable or still loading.
                 ForEach(movements, id: \.id) { row in
                     HStack {
                         Text(row.keyword)
                         Spacer()
                         Text(row.summary)
-                            .foregroundStyle(row.delta < 0 ? .green : .red)
+                            .foregroundStyle(row.delta < 0 ? AnyShapeStyle(.green) : AnyShapeStyle(.red))
                             .font(.system(.body, design: .monospaced))
                     }
                 }
@@ -108,36 +180,84 @@ struct DashboardView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 12))
+        .task(id: progress.lastCompletedAt) {
+            // Re-narrate after each completed sync. Skip if we already tried
+            // for this sync timestamp.
+            if !narrativeAttempted {
+                narrativeAttempted = true
+                loadingNarrative = true
+                defer { loadingNarrative = false }
+                signalNarrative = await SignalNarrator.narrative(forApps: apps)
+            }
+        }
     }
 
     private var syncCard: some View {
-        HStack {
-            VStack(alignment: .leading) {
-                Text("Sync")
-                    .font(.headline)
-                if let last = coordinatorProgress.lastCompletedAt {
-                    Text("Last synced \(last.formatted(date: .abbreviated, time: .shortened))")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Not synced yet").foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("Sync").font(.headline)
+                        if progress.isRunning {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    if progress.isRunning, let step = progress.currentStep {
+                        Text("\(step.rawValue)…")
+                            .foregroundStyle(.secondary)
+                    } else if let last = progress.lastCompletedAt {
+                        Text("Last synced \(last.formatted(.relative(presentation: .named)))")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Not synced yet").foregroundStyle(.secondary)
+                    }
+                    if let err = progress.lastError {
+                        Text(err).font(.caption).foregroundStyle(.red).lineLimit(2)
+                    }
                 }
-                if coordinatorProgress.isRunning, let step = coordinatorProgress.currentStep {
-                    Text("\(step.rawValue)… \(coordinatorProgress.processedCount) / \(coordinatorProgress.totalCount)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    Task { await SyncCoordinator.shared.runDailyRefresh(context: context) }
+                } label: {
+                    Label("Sync Now", systemImage: "arrow.clockwise")
                 }
+                .keyboardShortcut("r", modifiers: [.command])
+                .disabled(progress.isRunning)
             }
-            Spacer()
-            Button {
-                Task { await SyncCoordinator.shared.runDailyRefresh(context: context) }
-            } label: {
-                Label("Sync Now", systemImage: "arrow.clockwise")
+
+            if progress.isRunning {
+                progressBar
             }
-            .keyboardShortcut("r", modifiers: [.command])
-            .disabled(coordinatorProgress.isRunning)
         }
         .padding(16)
         .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder
+    private var progressBar: some View {
+        let total = progress.totalCount
+        let done = progress.processedCount
+        VStack(alignment: .leading, spacing: 4) {
+            if total > 0 {
+                ProgressView(value: Double(done), total: Double(total))
+                    .progressViewStyle(.linear)
+                HStack {
+                    Text("\(done) of \(total)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(Int(Double(done) / Double(total) * 100))%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                ProgressView()
+                    .progressViewStyle(.linear)
+                Text("Preparing…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     private struct MovementRow: Identifiable {

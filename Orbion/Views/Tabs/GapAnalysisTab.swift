@@ -10,15 +10,19 @@ struct GapAnalysisTab: View {
     @Environment(\.modelContext) private var context
     let app: TrackedApp
 
-    var body: some View {
-        let candidates = KeywordGapAnalyzer.analyze(app: app)
+    @State private var candidates: [KeywordGapCandidate] = []
+    @State private var hasComputed = false
 
+    var body: some View {
         Group {
-            if candidates.isEmpty {
+            if !hasComputed {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if candidates.isEmpty {
                 ContentUnavailableView(
                     "No keyword gaps yet",
                     systemImage: "magnifyingglass.circle",
-                    description: Text("Gap analysis needs at least two active competitors with metadata snapshots. Run a sync to populate competitor data, then come back.")
+                    description: Text("Gap analysis needs at least three competitors with metadata snapshots. Run a sync to populate competitor data, then come back.")
                 )
             } else {
                 List {
@@ -35,6 +39,16 @@ struct GapAnalysisTab: View {
                 .listStyle(.plain)
             }
         }
+        // Recompute only when the inputs change, not on every body re-eval.
+        .task(id: gapAnalysisInputsKey) {
+            candidates = KeywordGapAnalyzer.analyze(app: app)
+            hasComputed = true
+        }
+    }
+
+    /// Stable key that changes only when the data the analyzer reads changes.
+    private var gapAnalysisInputsKey: String {
+        "\(app.id)|\(app.competitors.count)|\(app.trackedKeywords.count)|\(app.metadataSnapshots.count)"
     }
 }
 
@@ -87,15 +101,6 @@ private struct GapRow: View {
     private func addAsKeyword() {
         if app.trackedKeywords.contains(where: { $0.keyword == candidate.keyword && $0.country == app.country && $0.status != .deleted }) {
             added = true
-            return
-        }
-        // Plan limit gate.
-        let settings = UserSettingsRepository.current(in: context)
-        let quotas = PlanLimits.quotas(for: settings.subscriptionStatus)
-        let activeCount = (try? context.fetch(FetchDescriptor<TrackedKeyword>(
-            predicate: #Predicate { $0.statusRaw == "active" }
-        )).count) ?? 0
-        if activeCount >= quotas.keywordsTracked {
             return
         }
         let kw = TrackedKeyword(

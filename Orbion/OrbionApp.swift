@@ -33,6 +33,13 @@ struct OrbionApp: App {
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             }
+            CommandGroup(after: .saveItem) {
+                Divider()
+                Button("Export Keywords as CSV…") {
+                    NotificationCenter.default.post(name: .orbionExportKeywordsCSV, object: nil)
+                }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+            }
             CommandMenu("Sync") {
                 Button("Sync Now") {
                     NotificationCenter.default.post(name: .orbionSyncNow, object: nil)
@@ -57,4 +64,5 @@ extension Notification.Name {
     static let orbionSyncNow = Notification.Name("orbion.syncNow")
     static let orbionGeneratePlan = Notification.Name("orbion.generatePlan")
     static let orbionRequestRemoveApp = Notification.Name("orbion.requestRemoveApp")
+    static let orbionExportKeywordsCSV = Notification.Name("orbion.exportKeywordsCSV")
 }

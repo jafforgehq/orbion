@@ -86,12 +86,16 @@ final class SyncCoordinator {
         )
         context.insert(snapshot)
 
-        // Seed paused keyword suggestions so the user can review and activate them.
+        // Seed keyword suggestions using the deterministic heuristic. FM
+        // suggestion is async + can take 5–10s when Apple Intelligence is
+        // active — blocks the AddApp dialog. The heuristic produces a solid
+        // baseline instantly; users can add more via the FM-powered
+        // "Suggested from reviews" panel after the first sync.
         for suggestion in KeywordSuggester.suggest(forApp: app) {
             let keyword = TrackedKeyword(
                 keyword: suggestion.keyword,
                 country: country,
-                status: .paused,
+                status: suggestion.relevance >= 0.5 ? .active : .paused,
                 addedManually: false,
                 notes: "Suggested: \(suggestion.reason)",
                 app: app
@@ -170,7 +174,6 @@ final class SyncCoordinator {
             try await reviewSweep(context: context)
             await popularitySweep(context: context)
             await demandIndexSweep(context: context)
-            await redditSignalSweep(context: context)
         } catch {
             log.error("Daily refresh failed: \(error.localizedDescription, privacy: .public)")
             progress.lastError = error.localizedDescription
@@ -181,6 +184,8 @@ final class SyncCoordinator {
 
     private func rankTrackingSweep(context: ModelContext) async throws {
         progress.currentStep = .rankTracking
+
+        let notificationsOn = (UserSettingsRepository.current(in: context)).notificationsEnabled
 
         let descriptor = FetchDescriptor<TrackedKeyword>(
             predicate: #Predicate { $0.statusRaw == "active" }
@@ -221,6 +226,12 @@ final class SyncCoordinator {
                 for keyword in group {
                     guard let app = keyword.app else { continue }
                     let rank = iTunesSearchClient.findAppRank(in: results, targetAppStoreId: app.appStoreId)
+                    // Compare against the most recent previous ranking for
+                    // this keyword to detect crashes BEFORE inserting the new
+                    // row (so .first on the sorted list returns the prior).
+                    let previous = keyword.rankings
+                        .sorted { $0.checkedAt > $1.checkedAt }
+                        .first { $0.position != nil }
                     let ranking = KeywordRanking(
                         keyword: keyword.keyword,
                         country: keyword.country,
@@ -231,6 +242,17 @@ final class SyncCoordinator {
                         app: app
                     )
                     context.insert(ranking)
+                    if notificationsOn,
+                       let prev = previous?.position,
+                       let now = rank.position,
+                       now - prev >= 20 {
+                        await NotificationManager.shared.notifyRankCrash(
+                            keyword: keyword.keyword,
+                            appName: app.name,
+                            fromPosition: prev,
+                            toPosition: now
+                        )
+                    }
                     await CompetitorDiscovery.updateOverlaps(forKeyword: keyword, results: results, in: context)
                 }
                 try? context.save()
@@ -241,16 +263,29 @@ final class SyncCoordinator {
         }
     }
 
+    /// Auto-discovered competitors fan out per active keyword × top-50 SERP =
+    /// often hundreds of rows. We don't need to snapshot every long-tail one;
+    /// the gap analyzer + competitor tab already use the top-N by score.
+    private static let maxCompetitorMetadataPerApp = 30
+
     private func metadataSnapshotSweep(context: ModelContext) async throws {
         progress.currentStep = .metadata
         progress.processedCount = 0
 
         let appsDescriptor = FetchDescriptor<TrackedApp>()
         let apps = (try? context.fetch(appsDescriptor)) ?? []
-        let competitorDescriptor = FetchDescriptor<Competitor>(
-            predicate: #Predicate { $0.statusRaw == "active" }
-        )
-        let competitors = (try? context.fetch(competitorDescriptor)) ?? []
+
+        // For each app, take only the top-N competitors by score for metadata
+        // snapshotting. Bounds total iTunes calls per sweep regardless of how
+        // many SERP-discovered competitors accumulate over time.
+        var competitors: [Competitor] = []
+        for app in apps {
+            let top = app.competitors
+                .filter { $0.status == .active }
+                .sorted { (NSDecimalNumber(decimal: $0.competitorScore).doubleValue) > (NSDecimalNumber(decimal: $1.competitorScore).doubleValue) }
+                .prefix(Self.maxCompetitorMetadataPerApp)
+            competitors.append(contentsOf: top)
+        }
 
         progress.totalCount = apps.count + competitors.count
 
@@ -326,6 +361,28 @@ final class SyncCoordinator {
             return
         }
 
+        // Detect what's interesting about the change so we can summarize it
+        // in the notification (only the first time we see this hash, only when
+        // the user has notifications enabled, and only if there's a previous
+        // snapshot to compare against).
+        let notificationsOn = UserSettingsRepository.current(in: context).notificationsEnabled
+        if notificationsOn, let last, last.contentHash != hash {
+            var changes: [String] = []
+            if last.name != normalized.name { changes.append("name") }
+            if last.appDescription != normalized.appDescription { changes.append("description") }
+            if last.releaseNotes != normalized.releaseNotes { changes.append("release notes") }
+            if last.version != normalized.version { changes.append("version") }
+            if !changes.isEmpty,
+               let app = comp.app {
+                let what = "Updated " + changes.joined(separator: ", ")
+                await NotificationManager.shared.notifyCompetitorChange(
+                    competitorName: comp.name ?? comp.externalAppStoreId,
+                    appName: app.name,
+                    what: what
+                )
+            }
+        }
+
         let snap = AppMetadataSnapshot(
             externalAppStoreId: comp.externalAppStoreId,
             country: comp.country,
@@ -349,46 +406,6 @@ final class SyncCoordinator {
         comp.ratingCount = result.userRatingCount
         comp.updatedAt = .now
         try? context.save()
-    }
-
-    /// Hits Reddit's public search for each active keyword and stores the
-    /// recommendation-intent mention count as a popularity sample. Refreshes
-    /// every 7 days per keyword. Throttled with a 1-second pause between calls
-    /// to stay polite with Reddit's unauthenticated rate limits.
-    private func redditSignalSweep(context: ModelContext) async {
-        let staleCutoff = Date().addingTimeInterval(-7 * 86_400)
-        let active = (try? context.fetch(FetchDescriptor<TrackedKeyword>(
-            predicate: #Predicate { $0.statusRaw == "active" }
-        ))) ?? []
-
-        let stale = active.filter { keyword in
-            let latest = keyword.popularitySamples
-                .filter { $0.providerRaw == PopularityProvider.redditSignal.rawValue }
-                .max(by: { $0.fetchedAt < $1.fetchedAt })
-            return latest == nil || latest!.fetchedAt < staleCutoff
-        }
-
-        for keyword in stale {
-            let query = RedditDemandSignalAggregator.recommendationQuery(for: keyword.keyword)
-            do {
-                let count = try await RedditClient.shared.searchCount(query: query, windowDays: 90)
-                let score = RedditDemandSignalAggregator.score(mentions: count)
-                let row = KeywordPopularity(
-                    keyword: keyword.keyword,
-                    country: keyword.country,
-                    popularityScore: score,
-                    fetchedAt: .now,
-                    provider: .redditSignal,
-                    trackedKeyword: keyword
-                )
-                context.insert(row)
-                try? context.save()
-            } catch {
-                log.notice("Reddit signal lookup failed for \(keyword.keyword, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            }
-            // Rate-limit politely: ~1 req/sec.
-            try? await Task.sleep(nanoseconds: 1_100_000_000)
-        }
     }
 
     /// Computes Orbion's SERP-derived Demand Index for every active keyword
@@ -432,9 +449,22 @@ final class SyncCoordinator {
         try? context.save()
     }
 
-    /// Refreshes Apple Search Ads popularity for any tracked keyword whose latest
-    /// sample is older than 7 days (or has none). Apple updates popularity daily;
-    /// 7-day cache keeps us well under their rate limits while staying fresh.
+    private func reviewSweep(context: ModelContext) async throws {
+        progress.currentStep = .reviews
+        progress.processedCount = 0
+
+        let apps = (try? context.fetch(FetchDescriptor<TrackedApp>())) ?? []
+        progress.totalCount = apps.count
+
+        for app in apps {
+            try? await fetchReviews(forApp: app, country: app.country, in: context)
+            progress.processedCount += 1
+        }
+    }
+
+    /// Refreshes Apple Search Ads popularity for any active keyword whose
+    /// latest sample is older than 7 days. Quietly skips when ASA isn't
+    /// connected.
     private func popularitySweep(context: ModelContext) async {
         progress.currentStep = .popularity
         progress.processedCount = 0
@@ -443,7 +473,6 @@ final class SyncCoordinator {
         do {
             bundle = try SearchAdsCredentials.bundle(in: context)
         } catch {
-            // Not connected → quietly skip.
             return
         }
 
@@ -453,12 +482,13 @@ final class SyncCoordinator {
         ))) ?? []
 
         let stale = allActive.filter { keyword in
-            let latest = keyword.popularitySamples.max(by: { $0.fetchedAt < $1.fetchedAt })
+            let latest = keyword.popularitySamples
+                .filter { $0.providerRaw == PopularityProvider.appleSearchAds.rawValue }
+                .max(by: { $0.fetchedAt < $1.fetchedAt })
             return latest == nil || latest!.fetchedAt < staleCutoff
         }
         progress.totalCount = stale.count
 
-        // Batch by 50; the API doesn't document a strict cap but stays generous well under that.
         for chunk in stale.chunked(into: 50) {
             let request = chunk.map { kw in
                 PopularityKeyword(
@@ -486,7 +516,6 @@ final class SyncCoordinator {
                 try? context.save()
             } catch {
                 log.error("Popularity batch failed: \(error.localizedDescription, privacy: .public)")
-                // If the credentials are no longer valid, mark disconnected so the UI shows the banner.
                 if case SearchAdsError.oauthFailed = error {
                     SearchAdsCredentials.disconnect(in: context)
                 }
@@ -496,32 +525,22 @@ final class SyncCoordinator {
         }
     }
 
-    private func reviewSweep(context: ModelContext) async throws {
-        progress.currentStep = .reviews
-        progress.processedCount = 0
-
-        let apps = (try? context.fetch(FetchDescriptor<TrackedApp>())) ?? []
-        progress.totalCount = apps.count
-
-        for app in apps {
-            try? await fetchReviews(forApp: app, country: app.country, in: context)
-            progress.processedCount += 1
-        }
-    }
-
     private func fetchReviews(forApp app: TrackedApp, country: String, in context: ModelContext) async throws {
-        let fetched = try await reviews.fetchRecent(appStoreId: app.appStoreId, country: country, pageCount: 5)
         let appId = app.id
-
-        // Existing source IDs to dedupe.
         let appStoreIdValue = app.appStoreId
+
+        // Existing source IDs to dedupe — covers both RSS and ASC reviews
+        // (the source IDs differ but dedupe still works because ASC IDs are
+        // namespaced as well).
         var existingFetch = FetchDescriptor<Review>(
             predicate: #Predicate { $0.app?.id == appId && $0.externalAppStoreId == appStoreIdValue && $0.country == country }
         )
-        existingFetch.fetchLimit = 1000
+        existingFetch.fetchLimit = 5000
         let existing = (try? context.fetch(existingFetch)) ?? []
         let existingIds = Set(existing.map(\.sourceReviewId))
 
+        var newOneStars = 0
+        let fetched = try await reviews.fetchRecent(appStoreId: app.appStoreId, country: country, pageCount: 5)
         for review in fetched where !existingIds.contains(review.sourceReviewId) {
             context.insert(Review(
                 externalAppStoreId: app.appStoreId,
@@ -535,7 +554,13 @@ final class SyncCoordinator {
                 submittedAt: review.submittedAt,
                 app: app
             ))
+            if review.rating == 1 { newOneStars += 1 }
         }
         try? context.save()
+
+        if newOneStars > 0,
+           UserSettingsRepository.current(in: context).notificationsEnabled {
+            await NotificationManager.shared.notifyOneStarReviews(count: newOneStars, appName: app.name)
+        }
     }
 }

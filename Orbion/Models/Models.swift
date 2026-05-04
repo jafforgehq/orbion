@@ -41,16 +41,16 @@ final class TrackedApp {
     @Relationship(deleteRule: .cascade, inverse: \AppMetadataSnapshot.app)
     var metadataSnapshots: [AppMetadataSnapshot] = []
 
-    @Relationship(deleteRule: .cascade, inverse: \ASOExperiment.app)
-    var experiments: [ASOExperiment] = []
-
     @Relationship(deleteRule: .cascade, inverse: \WeeklyASOReport.app)
     var weeklyReports: [WeeklyASOReport] = []
 
     @Relationship(deleteRule: .cascade, inverse: \ReviewTheme.app)
     var reviewThemes: [ReviewTheme] = []
 
-    @Relationship(deleteRule: .cascade, inverse: \KeywordRanking.app)
+    /// Convenience back-reference. Rankings are cascade-deleted via TrackedKeyword.rankings;
+    /// keeping this as `.nullify` avoids a second cascade path that confuses
+    /// SwiftData's batch-delete (mandatory-inverse constraint trigger).
+    @Relationship(deleteRule: .nullify, inverse: \KeywordRanking.app)
     var rankings: [KeywordRanking] = []
 
     @Relationship(deleteRule: .cascade, inverse: \Review.app)
@@ -129,9 +129,6 @@ final class TrackedKeyword {
     @Relationship(deleteRule: .cascade, inverse: \CompetitorKeywordOverlap.trackedKeyword)
     var overlaps: [CompetitorKeywordOverlap] = []
 
-    @Relationship(deleteRule: .cascade, inverse: \ASOExperimentKeyword.trackedKeyword)
-    var experimentLinks: [ASOExperimentKeyword] = []
-
     var status: KeywordStatus {
         get { KeywordStatus(rawValue: statusRaw) ?? .active }
         set { statusRaw = newValue.rawValue }
@@ -203,13 +200,11 @@ final class KeywordRanking {
 enum PopularityProvider: String, Codable, CaseIterable, Sendable {
     case appleSearchAds = "apple_search_ads"
     case orbionDemandIndex = "orbion_demand_index"
-    case redditSignal = "reddit_signal"
 
     var displayName: String {
         switch self {
         case .appleSearchAds: return "Apple Search Ads"
         case .orbionDemandIndex: return "Orbion Demand Index"
-        case .redditSignal: return "Reddit mentions"
         }
     }
 
@@ -217,7 +212,6 @@ enum PopularityProvider: String, Codable, CaseIterable, Sendable {
         switch self {
         case .appleSearchAds: return "ASA"
         case .orbionDemandIndex: return "DI"
-        case .redditSignal: return "RD"
         }
     }
 }
@@ -236,7 +230,7 @@ final class KeywordPopularity {
     var trackedKeyword: TrackedKeyword?
 
     var provider: PopularityProvider {
-        get { PopularityProvider(rawValue: providerRaw) ?? .appleSearchAds }
+        get { PopularityProvider(rawValue: providerRaw) ?? .orbionDemandIndex }
         set { providerRaw = newValue.rawValue }
     }
 
@@ -248,7 +242,7 @@ final class KeywordPopularity {
         bidLow: Decimal? = nil,
         bidHigh: Decimal? = nil,
         fetchedAt: Date = .now,
-        provider: PopularityProvider = .appleSearchAds,
+        provider: PopularityProvider = .orbionDemandIndex,
         trackedKeyword: TrackedKeyword? = nil
     ) {
         self.id = id
@@ -364,16 +358,21 @@ final class Competitor {
 
     var app: TrackedApp?
 
-    @Relationship(deleteRule: .cascade, inverse: \CompetitorKeywordOverlap.competitor)
+    // Competitors share children (overlaps, snapshots, themes, reviews) with
+    // TrackedApp. Each child row references at most one of these parents, but
+    // SwiftData's batch-delete optimizer can't reason about that and
+    // constraint-triggers on duplicate cascade paths. Keep TrackedApp / the
+    // tracked-keyword side as the cascade owner; nullify here.
+    @Relationship(deleteRule: .nullify, inverse: \CompetitorKeywordOverlap.competitor)
     var overlaps: [CompetitorKeywordOverlap] = []
 
-    @Relationship(deleteRule: .cascade, inverse: \AppMetadataSnapshot.competitor)
+    @Relationship(deleteRule: .nullify, inverse: \AppMetadataSnapshot.competitor)
     var metadataSnapshots: [AppMetadataSnapshot] = []
 
-    @Relationship(deleteRule: .cascade, inverse: \ReviewTheme.competitor)
+    @Relationship(deleteRule: .nullify, inverse: \ReviewTheme.competitor)
     var reviewThemes: [ReviewTheme] = []
 
-    @Relationship(deleteRule: .cascade, inverse: \Review.competitor)
+    @Relationship(deleteRule: .nullify, inverse: \Review.competitor)
     var reviews: [Review] = []
 
     var status: CompetitorStatus {
@@ -620,141 +619,6 @@ final class ReviewTheme {
     }
 }
 
-// MARK: - ASOExperiment
-
-enum ExperimentChangeType: String, Codable, CaseIterable {
-    case title, subtitle, description, keywords, icon, screenshots
-    case promoText = "promo_text"
-    case whatIsNew = "what_is_new"
-
-    var displayName: String {
-        switch self {
-        case .title: return "Title"
-        case .subtitle: return "Subtitle"
-        case .description: return "Description"
-        case .keywords: return "Keywords"
-        case .icon: return "Icon"
-        case .screenshots: return "Screenshots"
-        case .promoText: return "Promo Text"
-        case .whatIsNew: return "What's New"
-        }
-    }
-}
-
-enum ExperimentStatus: String, Codable, CaseIterable {
-    case draft, implemented, analyzed
-    case rolledBack = "rolled_back"
-}
-
-enum ConfidenceLabel: String, Codable, CaseIterable {
-    case likelyHelped = "likely_helped"
-    case noSignal = "no_signal"
-    case likelyHurt = "likely_hurt"
-    case tooEarly = "too_early"
-
-    var displayName: String {
-        switch self {
-        case .likelyHelped: return "Likely helped"
-        case .noSignal: return "No signal"
-        case .likelyHurt: return "Likely hurt"
-        case .tooEarly: return "Too early"
-        }
-    }
-}
-
-@Model
-final class ASOExperiment {
-    @Attribute(.unique) var id: UUID
-    var title: String
-    var hypothesis: String?
-    var changeTypeRaw: String
-    var beforeText: String?
-    var afterText: String?
-    var statusRaw: String
-    var implementedAt: Date?
-    var notes: String?
-    var createdAt: Date
-    var updatedAt: Date
-
-    var app: TrackedApp?
-
-    @Relationship(deleteRule: .cascade, inverse: \ASOExperimentKeyword.experiment)
-    var experimentKeywords: [ASOExperimentKeyword] = []
-
-    var changeType: ExperimentChangeType {
-        get { ExperimentChangeType(rawValue: changeTypeRaw) ?? .title }
-        set { changeTypeRaw = newValue.rawValue }
-    }
-
-    var status: ExperimentStatus {
-        get { ExperimentStatus(rawValue: statusRaw) ?? .draft }
-        set { statusRaw = newValue.rawValue }
-    }
-
-    init(
-        id: UUID = UUID(),
-        title: String,
-        hypothesis: String? = nil,
-        changeType: ExperimentChangeType,
-        beforeText: String? = nil,
-        afterText: String? = nil,
-        status: ExperimentStatus = .draft,
-        implementedAt: Date? = nil,
-        notes: String? = nil,
-        createdAt: Date = .now,
-        updatedAt: Date = .now,
-        app: TrackedApp? = nil
-    ) {
-        self.id = id
-        self.title = title
-        self.hypothesis = hypothesis
-        self.changeTypeRaw = changeType.rawValue
-        self.beforeText = beforeText
-        self.afterText = afterText
-        self.statusRaw = status.rawValue
-        self.implementedAt = implementedAt
-        self.notes = notes
-        self.createdAt = createdAt
-        self.updatedAt = updatedAt
-        self.app = app
-    }
-}
-
-@Model
-final class ASOExperimentKeyword {
-    @Attribute(.unique) var id: UUID
-    var rankBefore: Int?
-    var rankAfter: Int?
-    var confidenceLabelRaw: String?
-    var analysis: String?
-
-    var experiment: ASOExperiment?
-    var trackedKeyword: TrackedKeyword?
-
-    var confidenceLabel: ConfidenceLabel? {
-        get { confidenceLabelRaw.flatMap(ConfidenceLabel.init(rawValue:)) }
-        set { confidenceLabelRaw = newValue?.rawValue }
-    }
-
-    init(
-        id: UUID = UUID(),
-        rankBefore: Int? = nil,
-        rankAfter: Int? = nil,
-        confidenceLabel: ConfidenceLabel? = nil,
-        analysis: String? = nil,
-        experiment: ASOExperiment? = nil,
-        trackedKeyword: TrackedKeyword? = nil
-    ) {
-        self.id = id
-        self.rankBefore = rankBefore
-        self.rankAfter = rankAfter
-        self.confidenceLabelRaw = confidenceLabel?.rawValue
-        self.analysis = analysis
-        self.experiment = experiment
-        self.trackedKeyword = trackedKeyword
-    }
-}
-
 // MARK: - WeeklyASOReport
 
 enum WeeklyReportStatus: String, Codable, CaseIterable {
@@ -872,10 +736,6 @@ final class AIGenerationLog {
 
 // MARK: - UserSettings (singleton)
 
-enum SubscriptionStatus: String, Codable, CaseIterable {
-    case free, pro, lifetime
-}
-
 @Model
 final class UserSettings {
     /// Fixed UUID so there is exactly one settings row.
@@ -885,28 +745,24 @@ final class UserSettings {
     var primaryCountry: String
     var preferredAIProviderRaw: String
     var hasAnthropicAPIKey: Bool
-    var searchAdsConnected: Bool
-    var hasDeepLAPIKey: Bool
     var notificationsEnabled: Bool
-    var subscriptionStatusRaw: String
-    var subscriptionExpiresAt: Date?
     var lastSyncedAt: Date?
     var onboardingCompleted: Bool
 
     /// Apple Search Ads credential metadata (the .p8 PEM lives in Keychain only).
+    var searchAdsConnected: Bool = false
     var searchAdsOrgId: String?
     var searchAdsClientId: String?
     var searchAdsTeamId: String?
     var searchAdsKeyId: String?
 
+    /// User dismissed the Apple Search Ads connect prompt on the Keywords tab.
+    /// Once dismissed (or once connected) the inline link goes away.
+    var dismissedASAPrompt: Bool = false
+
     var preferredAIProvider: AIProvider {
         get { AIProvider(rawValue: preferredAIProviderRaw) ?? .foundationModels }
         set { preferredAIProviderRaw = newValue.rawValue }
-    }
-
-    var subscriptionStatus: SubscriptionStatus {
-        get { SubscriptionStatus(rawValue: subscriptionStatusRaw) ?? .free }
-        set { subscriptionStatusRaw = newValue.rawValue }
     }
 
     init(
@@ -914,33 +770,29 @@ final class UserSettings {
         primaryCountry: String = "us",
         preferredAIProvider: AIProvider = .foundationModels,
         hasAnthropicAPIKey: Bool = false,
-        searchAdsConnected: Bool = false,
-        hasDeepLAPIKey: Bool = false,
         notificationsEnabled: Bool = true,
-        subscriptionStatus: SubscriptionStatus = .free,
-        subscriptionExpiresAt: Date? = nil,
         lastSyncedAt: Date? = nil,
         onboardingCompleted: Bool = false,
+        searchAdsConnected: Bool = false,
         searchAdsOrgId: String? = nil,
         searchAdsClientId: String? = nil,
         searchAdsTeamId: String? = nil,
-        searchAdsKeyId: String? = nil
+        searchAdsKeyId: String? = nil,
+        dismissedASAPrompt: Bool = false
     ) {
         self.id = id
         self.primaryCountry = primaryCountry
         self.preferredAIProviderRaw = preferredAIProvider.rawValue
         self.hasAnthropicAPIKey = hasAnthropicAPIKey
-        self.searchAdsConnected = searchAdsConnected
-        self.hasDeepLAPIKey = hasDeepLAPIKey
         self.notificationsEnabled = notificationsEnabled
-        self.subscriptionStatusRaw = subscriptionStatus.rawValue
-        self.subscriptionExpiresAt = subscriptionExpiresAt
         self.lastSyncedAt = lastSyncedAt
         self.onboardingCompleted = onboardingCompleted
+        self.searchAdsConnected = searchAdsConnected
         self.searchAdsOrgId = searchAdsOrgId
         self.searchAdsClientId = searchAdsClientId
         self.searchAdsTeamId = searchAdsTeamId
         self.searchAdsKeyId = searchAdsKeyId
+        self.dismissedASAPrompt = dismissedASAPrompt
     }
 }
 
@@ -996,8 +848,6 @@ enum OrbionSchema {
         AppMetadataSnapshot.self,
         Review.self,
         ReviewTheme.self,
-        ASOExperiment.self,
-        ASOExperimentKeyword.self,
         WeeklyASOReport.self,
         AIGenerationLog.self,
         UserSettings.self,

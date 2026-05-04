@@ -13,16 +13,12 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "gearshape") }
             AISettingsTab()
                 .tabItem { Label("AI", systemImage: "sparkles") }
-            SearchAdsSettingsTab()
-                .tabItem { Label("Search Ads", systemImage: "chart.line.uptrend.xyaxis") }
-            DeepLSettingsTab()
-                .tabItem { Label("DeepL", systemImage: "globe") }
-            SubscriptionSettingsTab()
-                .tabItem { Label("Subscription", systemImage: "creditcard") }
+            IntegrationsSettingsTab()
+                .tabItem { Label("Integrations", systemImage: "link") }
             DataSettingsTab()
                 .tabItem { Label("Data", systemImage: "internaldrive") }
         }
-        .frame(width: 540, height: 380)
+        .frame(width: 540, height: 420)
     }
 }
 
@@ -62,43 +58,33 @@ private struct GeneralSettingsTab: View {
 }
 
 private struct AISettingsTab: View {
-    @Environment(\.modelContext) private var context
-    @Query private var settingsArr: [UserSettings]
-
     var body: some View {
         Form {
-            if let settings = settingsArr.first {
-                Section("Provider") {
-                    Picker("Preferred provider", selection: Binding(
-                        get: { settings.preferredAIProvider },
-                        set: { newValue in
-                            try? UserSettingsRepository.update(in: context) { $0.preferredAIProvider = newValue }
-                        }
-                    )) {
-                        Text("Foundation Models (on-device)").tag(AIProvider.foundationModels)
-                        Text("Anthropic Claude (cloud)").tag(AIProvider.anthropic)
-                    }
-                    .pickerStyle(.radioGroup)
-                }
-                Section("Anthropic") {
-                    Text(settings.hasAnthropicAPIKey ? "API key stored in Keychain." : "No API key stored.")
-                        .foregroundStyle(.secondary)
-                    Button("Manage Anthropic API key…") {
-                        // Phase 11: Keychain-backed entry sheet.
-                    }
-                    .disabled(true)
-                }
+            Section("On-device AI") {
+                LabeledContent("Provider", value: "Apple Foundation Models")
+                Text("Orbion uses Apple Intelligence on-device for keyword suggestions, review reply drafting, weekly plans, and metadata rewriting. Nothing leaves your Mac. No API key needed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Requirements") {
+                Text("• macOS 26 (Tahoe) or later")
+                    .font(.callout)
+                Text("• Apple Intelligence enabled in System Settings")
+                    .font(.callout)
+                Text("On unsupported Macs, AI features fall back to deterministic heuristics — Orbion stays fully usable.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
     }
 }
 
-private struct SearchAdsSettingsTab: View {
+private struct IntegrationsSettingsTab: View {
     @Environment(\.modelContext) private var context
     @Query private var settingsArr: [UserSettings]
-    @State private var showOnboarding = false
-    @State private var confirmDisconnect = false
+    @State private var showSearchAdsOnboarding = false
+    @State private var confirmDisconnectASA = false
 
     var body: some View {
         Form {
@@ -112,93 +98,30 @@ private struct SearchAdsSettingsTab: View {
                         if let key = s.searchAdsKeyId {
                             LabeledContent("Key ID", value: key)
                         }
-                        Button("Reconnect…") { showOnboarding = true }
-                        Button("Disconnect", role: .destructive) { confirmDisconnect = true }
+                        Button("Reconnect…") { showSearchAdsOnboarding = true }
+                        Button("Disconnect", role: .destructive) { confirmDisconnectASA = true }
                     } else {
                         LabeledContent("Status", value: "Not connected")
-                        Button("Connect Apple Search Ads…") { showOnboarding = true }
+                        Button("Connect Apple Search Ads…") { showSearchAdsOnboarding = true }
                             .buttonStyle(.borderedProminent)
-                        Text("Free — gives Orbion popularity scores for every tracked keyword.")
-                            .font(.caption).foregroundStyle(.tertiary)
+                        Text("Free, ~3 minutes. Adds Apple's official keyword popularity numbers next to Orbion's Demand Index, and unlocks Apple-suggested keywords on the Keywords tab. Region-locked — Apple Search Ads isn't available in every country.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
         }
         .formStyle(.grouped)
-        .sheet(isPresented: $showOnboarding) {
+        .sheet(isPresented: $showSearchAdsOnboarding) {
             SearchAdsOnboardingSheet()
         }
-        .alert("Disconnect Apple Search Ads?", isPresented: $confirmDisconnect) {
+        .alert("Disconnect Apple Search Ads?", isPresented: $confirmDisconnectASA) {
             Button("Disconnect", role: .destructive) {
                 SearchAdsCredentials.disconnect(in: context)
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("This removes your saved credentials from Orbion. The .p8 private key in Keychain will be deleted; popularity columns will go blank until you reconnect.")
+            Text("Removes the saved credentials and the .p8 key from Keychain. Apple's popularity badges will go blank until you reconnect; Orbion's Demand Index will continue working.")
         }
-    }
-}
-
-private struct DeepLSettingsTab: View {
-    var body: some View {
-        Form {
-            Section("DeepL Pro") {
-                Text("DeepL localization is available with Pro.").foregroundStyle(.secondary)
-                Button("Add API key…") { }
-                    .disabled(true)
-                Text("Coming in Phase 10.")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-        }
-        .formStyle(.grouped)
-    }
-}
-
-private struct SubscriptionSettingsTab: View {
-    @Environment(\.modelContext) private var context
-    @Query private var settingsArr: [UserSettings]
-
-    var body: some View {
-        Form {
-            if let s = settingsArr.first {
-                Section("Current plan") {
-                    LabeledContent("Plan", value: s.subscriptionStatus.rawValue.capitalized)
-                    if let expiry = s.subscriptionExpiresAt {
-                        LabeledContent("Renews", value: expiry.formatted(date: .long, time: .omitted))
-                    }
-                }
-                Section("Plan limits") {
-                    let q = PlanLimits.quotas(for: s.subscriptionStatus)
-                    LabeledContent("Apps", value: q.appsTracked == PlanQuotas.unlimited ? "Unlimited" : "\(q.appsTracked)")
-                    LabeledContent("Keywords", value: q.keywordsTracked == PlanQuotas.unlimited ? "Unlimited" : "\(q.keywordsTracked)")
-                    LabeledContent("Competitors per app", value: q.competitorsPerApp == PlanQuotas.unlimited ? "Unlimited" : "\(q.competitorsPerApp)")
-                    LabeledContent("Weekly AI plan", value: q.weeklyAIPlan ? "Yes" : "No")
-                    LabeledContent("Metadata diffs", value: q.metadataSnapshots ? "Yes" : "No")
-                }
-                Section("Manage") {
-                    Button("Manage Subscription in App Store") { }
-                        .disabled(true)
-                    Text("StoreKit 2 wiring activates once Orbion's App Store Connect products are live.")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-                Section("Developer") {
-                    Picker("Override plan (dev only)", selection: Binding(
-                        get: { s.subscriptionStatus },
-                        set: { newValue in SubscriptionManager.shared.setStatusOverride(newValue, in: context) }
-                    )) {
-                        Text("Free").tag(SubscriptionStatus.free)
-                        Text("Pro").tag(SubscriptionStatus.pro)
-                        Text("Lifetime").tag(SubscriptionStatus.lifetime)
-                    }
-                    .pickerStyle(.segmented)
-                    Text("Until StoreKit is wired, use this to test feature gates.")
-                        .font(.caption).foregroundStyle(.tertiary)
-                }
-            }
-        }
-        .formStyle(.grouped)
     }
 }
 
@@ -235,9 +158,31 @@ private struct DataSettingsTab: View {
     }
 
     private func deleteAll() {
-        for type in OrbionSchema.allModels {
-            try? context.delete(model: type)
-        }
+        // Per-row deletion. SwiftData's `context.delete(model:)` batch API
+        // hits "mandatory OTO nullify inverse" constraint-trigger errors when
+        // multiple cascade rules converge on the same child row. Fetching
+        // each row and deleting individually lets SwiftData process the
+        // cascades in-memory without the batch optimizer in the way.
+        deleteAllFetched(KeywordResearchSnapshot.self)
+        deleteAllFetched(AIGenerationLog.self)
+        deleteAllFetched(WeeklyASOReport.self)
+        deleteAllFetched(ReviewTheme.self)
+        deleteAllFetched(Review.self)
+        deleteAllFetched(AppMetadataSnapshot.self)
+        deleteAllFetched(SerpResult.self)
+        deleteAllFetched(SerpSnapshot.self)
+        deleteAllFetched(CompetitorKeywordOverlap.self)
+        deleteAllFetched(KeywordPopularity.self)
+        deleteAllFetched(KeywordRanking.self)
+        deleteAllFetched(Competitor.self)
+        deleteAllFetched(TrackedKeyword.self)
+        deleteAllFetched(TrackedApp.self)
+        // UserSettings is the singleton — keep it.
         try? context.save()
+    }
+
+    private func deleteAllFetched<T: PersistentModel>(_ type: T.Type) {
+        let items = (try? context.fetch(FetchDescriptor<T>())) ?? []
+        for item in items { context.delete(item) }
     }
 }

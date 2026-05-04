@@ -26,6 +26,7 @@ struct KeywordDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                demandSourcesCard
                 trendChart
                 latestSerp
             }
@@ -52,6 +53,77 @@ struct KeywordDetailView: View {
         .alert("Couldn't check rank", isPresented: Binding(get: { errorMessage != nil }, set: { _ in errorMessage = nil })) {
             Button("OK", role: .cancel) { }
         } message: { Text(errorMessage ?? "") }
+    }
+
+    private var demandSourcesCard: some View {
+        let providers: [PopularityProvider] = [.appleSearchAds, .orbionDemandIndex]
+        let rows: [(provider: PopularityProvider, sample: KeywordPopularity?)] = providers.map { p in
+            let sample = keyword.popularitySamples
+                .filter { $0.providerRaw == p.rawValue }
+                .max(by: { $0.fetchedAt < $1.fetchedAt })
+            return (p, sample)
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("Demand sources").font(.headline)
+                Text("Multi-source — each provider scored 0–100")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            VStack(spacing: 6) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    demandSourceRow(provider: row.provider, sample: row.sample)
+                }
+            }
+        }
+        .padding(12)
+        .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func demandSourceRow(provider: PopularityProvider, sample: KeywordPopularity?) -> some View {
+        HStack(spacing: 12) {
+            Text(provider.shortBadge)
+                .font(.caption.monospaced().weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 36, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(provider.displayName).font(.callout)
+                Text(providerDescription(provider))
+                    .font(.caption2).foregroundStyle(.tertiary)
+                    .lineLimit(2)
+            }
+            Spacer()
+            if let s = sample {
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("\(s.popularityScore)")
+                        .font(.title3.monospacedDigit())
+                        .foregroundStyle(scoreColor(for: s.popularityScore))
+                    Text(s.fetchedAt.formatted(.relative(presentation: .named)))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("—").foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func providerDescription(_ provider: PopularityProvider) -> String {
+        switch provider {
+        case .appleSearchAds: return "Apple's official search popularity number. Most accurate. Refreshes weekly."
+        case .orbionDemandIndex: return "Derived from SERP characteristics: result count, ratings, recency. Free, country-agnostic. Refreshes daily."
+        }
+    }
+
+    private func scoreColor(for score: Int) -> Color {
+        switch score {
+        case 70...: return .green
+        case 40..<70: return .blue
+        case 20..<40: return .orange
+        default: return .secondary
+        }
     }
 
     private var header: some View {

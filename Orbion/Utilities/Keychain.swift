@@ -93,5 +93,4 @@ enum Keychain {
 enum KeychainAccount {
     static let searchAdsPrivateKey = "search-ads.p8"
     static let anthropicAPIKey = "anthropic.api-key"
-    static let deepLAPIKey = "deepl.api-key"
 }

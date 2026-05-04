@@ -79,6 +79,7 @@ final class ReviewClusterer {
         in context: ModelContext
     ) async -> Bool {
         #if canImport(FoundationModels)
+        guard #available(macOS 26, *) else { return false }
         // Batch in chunks of 30 to stay within FM's context window.
         var aggregate: [String: (sentiment: ReviewSentiment, count: Int, samples: [String], lastSeen: Date, reviews: [Review])] = [:]
         for batch in reviews.chunked(into: 30) {

@@ -42,10 +42,15 @@ struct WeeklyPlanTab: View {
 
             if let latest {
                 ScrollView {
-                    Text((try? AttributedString(markdown: latest.reportMarkdown,
-                                                options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(latest.reportMarkdown))
-                        .padding(24)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 16) {
+                        if let plan = decodedPlan(from: latest) {
+                            actionableSection(for: plan)
+                        }
+                        Text((try? AttributedString(markdown: latest.reportMarkdown,
+                                                    options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(latest.reportMarkdown))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(24)
                 }
             } else {
                 ContentUnavailableView {
@@ -91,8 +96,67 @@ struct WeeklyPlanTab: View {
         return "Need: \(missing.joined(separator: ", "))."
     }
 
+    @ViewBuilder
+    private func actionableSection(for plan: WeeklyPlanOutput) -> some View {
+        if let test = plan.recommendedMetadataTest {
+            recommendedTestCard(test: test)
+        }
+    }
+
+    private func recommendedTestCard(test: WeeklyPlanOutput.MetadataTest) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Recommended test", systemImage: "flask")
+                .font(.headline)
+            Text(test.reason)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 12) {
+                if let before = test.before, !before.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Before").font(.caption2).foregroundStyle(.secondary)
+                        Text(before).font(.callout)
+                    }
+                    Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Proposed").font(.caption2).foregroundStyle(.secondary)
+                    Text(test.after).font(.callout.weight(.medium))
+                }
+                Spacer()
+            }
+            HStack(spacing: 8) {
+                ForEach(test.targetKeywords, id: \.self) { kw in
+                    Text(kw).font(.caption2)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.tint.opacity(0.18), in: Capsule())
+                }
+                Spacer()
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(test.after, forType: .string)
+                    copiedTest = true
+                } label: {
+                    Label(copiedTest ? "Copied" : "Copy proposed text",
+                          systemImage: copiedTest ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(14)
+        .background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @State private var copiedTest = false
+
+    private func decodedPlan(from report: WeeklyASOReport) -> WeeklyPlanOutput? {
+        try? JSONDecoder().decode(WeeklyPlanOutput.self, from: report.reportJSON)
+    }
+
     private func generate() async {
-        guard canGenerate else { return }
+        guard canGenerate else {
+            errorMessage = eligibilityReason
+            return
+        }
         generating = true
         defer { generating = false }
         do {

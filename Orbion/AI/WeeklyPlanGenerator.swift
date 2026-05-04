@@ -96,6 +96,7 @@ final class WeeklyPlanGenerator {
     /// (executiveSummary, markdownReport, nextActions) using the heuristic
     /// data as the source of truth. Returns nil on any failure.
     private func tryFoundationModelsEnrichment(plan: WeeklyPlanOutput, app: TrackedApp) async -> WeeklyPlanOutput? {
+        guard #available(macOS 26, *) else { return nil }
         let prompt = buildFMPrompt(plan: plan, app: app)
         do {
             let fm = try await FoundationModelsClient.shared.generateWeeklyPlan(prompt: prompt)
@@ -139,7 +140,7 @@ final class WeeklyPlanGenerator {
     /// the LLM treatment.
     private func mergeHeuristicWithFM(plan: WeeklyPlanOutput, fm: Any) -> WeeklyPlanOutput {
         #if canImport(FoundationModels)
-        guard let fm = fm as? FMWeeklyPlan else { return plan }
+        guard #available(macOS 26, *), let fm = fm as? FMWeeklyPlan else { return plan }
         let nextActions = fm.nextActions.isEmpty ? plan.nextActions : fm.nextActions
         let markdown = buildMarkdown(
             summary: fm.executiveSummary,

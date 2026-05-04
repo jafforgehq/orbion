@@ -78,13 +78,30 @@ struct AddAppView: View {
             Spacer()
 
             HStack {
+                if loading {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Looking up app and seeding keywords…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .disabled(loading)
                 Button {
                     Task { await commit() }
                 } label: {
-                    Text("Add to Orbion")
+                    if loading {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                                .colorScheme(.dark)
+                            Text("Adding…")
+                        }
+                    } else {
+                        Text("Add to Orbion")
+                    }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(preview == nil || loading)
@@ -133,14 +150,6 @@ struct AddAppView: View {
 
     private func commit() async {
         guard let preview else { return }
-        // Plan limit gate.
-        if let settings = settingsArr.first {
-            let quotas = PlanLimits.quotas(for: settings.subscriptionStatus)
-            if existingApps.count >= quotas.appsTracked {
-                errorMessage = PlanGateError.appsLimitReached(limit: quotas.appsTracked).errorDescription
-                return
-            }
-        }
         loading = true
         errorMessage = nil
         defer { loading = false }
@@ -149,6 +158,9 @@ struct AddAppView: View {
             let app = try await SyncCoordinator.shared.importApp(input: input, fallbackCountry: preview.country, into: context)
             onAdded(app)
             dismiss()
+            // Kick off the first full sweep so the user sees rank data,
+            // competitors and reviews populate without a second click.
+            Task { await SyncCoordinator.shared.runDailyRefresh(context: context) }
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }

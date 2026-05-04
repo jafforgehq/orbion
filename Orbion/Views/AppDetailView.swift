@@ -7,7 +7,7 @@ import SwiftUI
 import SwiftData
 
 enum AppDetailTab: String, CaseIterable, Identifiable {
-    case overview, keywords, gaps, competitors, reviews, experiments, weeklyPlan, metadata
+    case overview, keywords, gaps, competitors, reviews, weeklyPlan
     var id: String { rawValue }
 
     var label: String {
@@ -17,9 +17,7 @@ enum AppDetailTab: String, CaseIterable, Identifiable {
         case .gaps: return "Gaps"
         case .competitors: return "Competitors"
         case .reviews: return "Reviews"
-        case .experiments: return "Experiments"
         case .weeklyPlan: return "Weekly Plan"
-        case .metadata: return "Metadata"
         }
     }
 
@@ -30,9 +28,7 @@ enum AppDetailTab: String, CaseIterable, Identifiable {
         case .gaps: return "rectangle.dashed"
         case .competitors: return "person.2"
         case .reviews: return "text.bubble"
-        case .experiments: return "flask"
         case .weeklyPlan: return "doc.text"
-        case .metadata: return "list.bullet.rectangle"
         }
     }
 }
@@ -40,6 +36,9 @@ enum AppDetailTab: String, CaseIterable, Identifiable {
 struct AppDetailView: View {
     let app: TrackedApp
     @State private var tab: AppDetailTab = .overview
+    @State private var showRewriter = false
+
+    private var progress: SyncProgress { SyncCoordinator.shared.progress }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,6 +46,12 @@ struct AppDetailView: View {
                 .padding(.horizontal, 24)
                 .padding(.top, 16)
                 .padding(.bottom, 12)
+
+            // Sync indicator visible on every tab when a sweep is running.
+            // Pre-PMF users were getting 30+ second silent waits otherwise.
+            if progress.isRunning {
+                syncBanner
+            }
 
             Picker("Section", selection: $tab) {
                 ForEach(AppDetailTab.allCases) { t in
@@ -63,6 +68,11 @@ struct AppDetailView: View {
         }
         .navigationTitle(app.name)
         .toolbar {
+            Button {
+                showRewriter = true
+            } label: {
+                Label("Rewrite with AI", systemImage: "sparkles")
+            }
             Menu {
                 if let url = app.appStoreUrl {
                     Button {
@@ -81,6 +91,34 @@ struct AppDetailView: View {
                 Label("Actions", systemImage: "ellipsis.circle")
             }
         }
+        .sheet(isPresented: $showRewriter) {
+            MetadataRewriterSheet(app: app, initialField: .subtitle)
+        }
+    }
+
+    private var syncBanner: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(progress.currentStep?.rawValue ?? "Syncing…")
+                    .font(.caption.weight(.medium))
+                if progress.totalCount > 0 {
+                    Text("\(progress.processedCount) of \(progress.totalCount)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if progress.totalCount > 0 {
+                ProgressView(value: Double(progress.processedCount), total: Double(progress.totalCount))
+                    .progressViewStyle(.linear)
+                    .frame(width: 140)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.tint.opacity(0.12))
     }
 
     private var header: some View {
@@ -119,9 +157,7 @@ struct AppDetailView: View {
         case .gaps: GapAnalysisTab(app: app)
         case .competitors: CompetitorsTab(app: app)
         case .reviews: ReviewsTab(app: app)
-        case .experiments: ExperimentsTab(app: app)
         case .weeklyPlan: WeeklyPlanTab(app: app)
-        case .metadata: MetadataTab(app: app)
         }
     }
 }

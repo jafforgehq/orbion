@@ -24,6 +24,8 @@ struct ResearchView: View {
     @State private var result: KeywordResearchResult?
     @State private var crossMarketResults: [KeywordResearchResult] = []
     @State private var errorMessage: String?
+    @State private var insight: ResearchInsight?
+    @State private var loadingInsight = false
 
     /// Markets sampled when in `.compareMarkets` mode. Mix of large iOS economies.
     static let comparisonMarkets = ["us", "gb", "de", "fr", "jp", "br", "ca", "au", "in", "kr"]
@@ -65,8 +67,24 @@ struct ResearchView: View {
             }
         } else if let result {
             ScrollView {
-                ResearchResultView(result: result)
-                    .padding(24)
+                VStack(alignment: .leading, spacing: 16) {
+                    // Verdict header + stats sit at top — fast read of the
+                    // hard truth ("Brutal — 338k avg ratings").
+                    ResearchResultView(result: result, layout: .topOnly)
+                    // The action card is the primary focus on this page —
+                    // strong tint, high-contrast text, lives directly under
+                    // the verdict so users see "what to do" before they
+                    // scroll into the SERP list.
+                    InsightCard(
+                        insight: insight,
+                        loading: loadingInsight,
+                        onTrack: { trackInsightVariant($0, country: result.country) }
+                    )
+                    .id(result.country + result.keyword)
+                    // SERP top 25 below as supporting evidence.
+                    ResearchResultView(result: result, layout: .serpOnly)
+                }
+                .padding(24)
             }
         } else if !history.isEmpty {
             ScrollView {
@@ -135,14 +153,51 @@ struct ResearchView: View {
     }
 
     private func analyzeSingle(keyword trimmed: String) async {
+        insight = nil
         do {
             let (results, _) = try await iTunesSearchClient.shared.search(term: trimmed, country: country)
             let analysis = KeywordResearchAnalyzer.analyze(keyword: trimmed, country: country, results: results)
             result = analysis
             persistSnapshot(analysis)
+            await loadInsight(for: analysis)
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    private func loadInsight(for analysis: KeywordResearchResult) async {
+        loadingInsight = true
+        defer { loadingInsight = false }
+        do {
+            insight = try await ResearchInsighter.generate(for: analysis)
+        } catch {
+            // Silent failure — the deterministic Research output is still useful on its own.
+            insight = nil
+        }
+    }
+
+    /// Returns true on success so the InsightCard only marks the variant as
+    /// "Tracking" when the keyword actually got persisted.
+    private func trackInsightVariant(_ variant: ResearchInsight.Variant, country: String) -> Bool {
+        let appsDescriptor = FetchDescriptor<TrackedApp>(sortBy: [SortDescriptor(\.createdAt)])
+        guard let app = (try? context.fetch(appsDescriptor))?.first else {
+            errorMessage = "Add an app first — research variants get added as tracked keywords on your tracked app."
+            return false
+        }
+        if app.trackedKeywords.contains(where: { $0.keyword == variant.keyword && $0.country == country && $0.status != .deleted }) {
+            return true
+        }
+        let kw = TrackedKeyword(
+            keyword: variant.keyword,
+            country: country,
+            status: .active,
+            addedManually: false,
+            notes: "From research insights: \(variant.rationale)",
+            app: app
+        )
+        context.insert(kw)
+        try? context.save()
+        return true
     }
 
     private func analyzeMultipleMarkets(keyword trimmed: String) async {
@@ -187,9 +242,132 @@ struct ResearchView: View {
         keyword = snap.keyword
         country = snap.country
         crossMarketResults = []
+        insight = nil
         if let decoded = try? JSONDecoder().decode(KeywordResearchResult.self, from: snap.resultJSON) {
             result = decoded
+            Task { await loadInsight(for: decoded) }
         }
+    }
+}
+
+private struct InsightCard: View {
+    let insight: ResearchInsight?
+    let loading: Bool
+    let onTrack: (ResearchInsight.Variant) -> Bool
+
+    @State private var trackedKeywords: Set<String> = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+
+            if let insight {
+                positioningBlock(insight.positioningAngle)
+                if !insight.variants.isEmpty {
+                    variantsBlock(insight.variants)
+                }
+            } else if loading {
+                Text("Asking Foundation Models for variants and positioning angles…")
+                    .font(.body)
+                    .foregroundStyle(.primary.opacity(0.7))
+            } else {
+                Text("AI insights aren't available right now (requires macOS 26 + Apple Intelligence). The verdict above and SERP below are still useful on their own.")
+                    .font(.callout)
+                    .foregroundStyle(.primary.opacity(0.7))
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(.tint.opacity(0.14))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(.tint.opacity(0.5), lineWidth: 1)
+        )
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.title3)
+                .foregroundStyle(.tint)
+            Text("What I'd try instead")
+                .font(.title3.weight(.semibold))
+            Spacer()
+            if loading {
+                ProgressView().controlSize(.small)
+            }
+        }
+    }
+
+    private func positioningBlock(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Positioning angle")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tint)
+                .textCase(.uppercase)
+            Text(text)
+                .font(.body)
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func variantsBlock(_ variants: [ResearchInsight.Variant]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Long-tail variants you could win")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tint)
+                .textCase(.uppercase)
+            VStack(spacing: 8) {
+                ForEach(variants, id: \.self) { variant in
+                    variantRow(variant)
+                }
+            }
+        }
+    }
+
+    private func variantRow(_ variant: ResearchInsight.Variant) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(variant.keyword)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(variant.rationale)
+                    .font(.callout)
+                    .foregroundStyle(.primary.opacity(0.75))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            if trackedKeywords.contains(variant.keyword) {
+                Label("Tracking", systemImage: "checkmark.circle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.green)
+            } else {
+                Button {
+                    if onTrack(variant) {
+                        trackedKeywords.insert(variant.keyword)
+                    }
+                } label: {
+                    Label("Track", systemImage: "plus")
+                        .font(.callout.weight(.medium))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(.background)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(.primary.opacity(0.08), lineWidth: 1)
+        )
     }
 }
 
@@ -273,13 +451,24 @@ private struct HistoryRow: View {
 }
 
 struct ResearchResultView: View {
+    enum Layout { case full, topOnly, serpOnly }
+
     let result: KeywordResearchResult
+    var layout: Layout = .full
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            verdictHeader
-            statsGrid
-            topAppsTable
+            switch layout {
+            case .full:
+                verdictHeader
+                statsGrid
+                topAppsTable
+            case .topOnly:
+                verdictHeader
+                statsGrid
+            case .serpOnly:
+                topAppsTable
+            }
         }
     }
 

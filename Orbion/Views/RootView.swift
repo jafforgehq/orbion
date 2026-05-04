@@ -5,6 +5,8 @@
 
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
+import AppKit
 
 enum SidebarSelection: Hashable {
     case dashboard
@@ -37,8 +39,10 @@ struct RootView: View {
             _ = UserSettingsRepository.current(in: context)
             // Ask for notification permission once.
             await NotificationManager.shared.requestAuthorizationIfNeeded()
-            // Refresh subscription entitlements (no-op until products are live).
-            await SubscriptionManager.shared.refresh(in: context)
+            // Auto-sync on launch when there's at least one app and the last
+            // sync is older than 2 hours. Keeps re-opens cheap, fresh data
+            // available without a manual click.
+            await autoSyncIfStale()
         }
         .sheet(isPresented: $showAddApp) {
             AddAppView(prefilledInput: addAppPrefill) { newApp in
@@ -56,6 +60,9 @@ struct RootView: View {
             if let appId = note.object as? UUID, let app = apps.first(where: { $0.id == appId }) {
                 pendingDeletion = app
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .orbionExportKeywordsCSV)) { _ in
+            exportKeywordsCSV()
         }
         .alert(
             pendingDeletion.map { "Remove \($0.name) from Orbion?" } ?? "",
@@ -76,6 +83,27 @@ struct RootView: View {
         }
     }
 
+    private func autoSyncIfStale() async {
+        guard !apps.isEmpty else { return }
+        let last = settings?.lastSyncedAt
+        let twoHoursAgo = Date().addingTimeInterval(-2 * 3600)
+        if last == nil || last! < twoHoursAgo {
+            await SyncCoordinator.shared.runDailyRefresh(context: context)
+        }
+    }
+
+    private func exportKeywordsCSV() {
+        let csv = KeywordCSVExport.makeCSV(in: context)
+        let panel = NSSavePanel()
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = "orbion-keywords-\(ISO8601DateFormatter().string(from: .now)).csv"
+        if let csvType = UTType(filenameExtension: "csv") {
+            panel.allowedContentTypes = [csvType]
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? csv.write(to: url, atomically: true, encoding: .utf8)
+    }
+
     private func delete(_ app: TrackedApp) {
         if case .app(let id) = selection, id == app.id {
             selection = .dashboard
@@ -90,7 +118,6 @@ struct RootView: View {
         let competitors = app.competitors.count
         let reviews = app.reviews.count
         let snapshots = app.metadataSnapshots.count
-        let experiments = app.experiments.count
         let reports = app.weeklyReports.count
 
         var parts: [String] = []
@@ -99,7 +126,6 @@ struct RootView: View {
         if competitors > 0 { parts.append("\(competitors) competitor\(competitors == 1 ? "" : "s")") }
         if reviews > 0 { parts.append("\(reviews.formatted()) review\(reviews == 1 ? "" : "s")") }
         if snapshots > 0 { parts.append("\(snapshots) metadata snapshot\(snapshots == 1 ? "" : "s")") }
-        if experiments > 0 { parts.append("\(experiments) experiment\(experiments == 1 ? "" : "s")") }
         if reports > 0 { parts.append("\(reports) weekly plan\(reports == 1 ? "" : "s")") }
 
         if parts.isEmpty {
@@ -115,7 +141,10 @@ struct RootView: View {
                 selection: $selection,
                 apps: apps,
                 onAddApp: { showAddApp = true },
-                onRequestDelete: { app in pendingDeletion = app }
+                onRequestDelete: { app in pendingDeletion = app },
+                onRetrySync: {
+                    Task { await SyncCoordinator.shared.runDailyRefresh(context: context) }
+                }
             )
         } detail: {
             DetailContainer(selection: selection, apps: apps)
@@ -128,8 +157,91 @@ private struct Sidebar: View {
     let apps: [TrackedApp]
     let onAddApp: () -> Void
     let onRequestDelete: (TrackedApp) -> Void
+    let onRetrySync: () -> Void
+
+    private var progress: SyncProgress { SyncCoordinator.shared.progress }
 
     var body: some View {
+        VStack(spacing: 0) {
+            list
+            if progress.isRunning {
+                syncFooter
+            } else if let error = progress.lastError {
+                errorFooter(error: error)
+            }
+        }
+        .navigationSplitViewColumnWidth(min: 220, ideal: 250)
+        .toolbar {
+            ToolbarItem {
+                Button(action: onAddApp) {
+                    Label("Add App", systemImage: "plus")
+                }
+                .help("Add a new App Store app to track (⌘⇧N)")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func errorFooter(error: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.caption)
+                Text("Sync failed")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                Button {
+                    SyncCoordinator.shared.progress.lastError = nil
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss")
+            }
+            Text(error)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(3)
+            Button {
+                onRetrySync()
+            } label: {
+                Label("Retry", systemImage: "arrow.clockwise")
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.orange.opacity(0.12))
+    }
+
+    private var syncFooter: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text(progress.currentStep?.rawValue ?? "Syncing…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if progress.totalCount > 0 {
+                ProgressView(value: Double(progress.processedCount),
+                             total: Double(progress.totalCount))
+                    .progressViewStyle(.linear)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background.tertiary)
+    }
+
+    private var list: some View {
         List(selection: $selection) {
             Section {
                 Label("Dashboard", systemImage: "house")
@@ -170,15 +282,6 @@ private struct Sidebar: View {
                         }
                     }
                 }
-            }
-        }
-        .navigationSplitViewColumnWidth(min: 220, ideal: 250)
-        .toolbar {
-            ToolbarItem {
-                Button(action: onAddApp) {
-                    Label("Add App", systemImage: "plus")
-                }
-                .help("Add a new App Store app to track (⌘⇧N)")
             }
         }
     }

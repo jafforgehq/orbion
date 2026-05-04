@@ -12,26 +12,35 @@ struct KeywordsTab: View {
     let app: TrackedApp
 
     @State private var newKeyword: String = ""
-    @State private var newKeywordCountry: String = ""
+    // Default to a valid country code so the Picker has a matching tag on
+    // first render. onAppear updates this to app.country once we have it.
+    @State private var newKeywordCountry: String = "us"
     @State private var checkingKeywordId: UUID?
     @State private var errorMessage: String?
-    @State private var showSearchAdsOnboarding = false
-    @State private var suggestedKeywords: [RecommendationRow] = []
-    @State private var loadingSuggestions = false
+
+    @State private var reviewSuggestions: [ReviewKeywordCandidate] = []
+    @State private var loadingReviewSuggestions = false
+    @State private var reviewSuggestError: String?
+
+    @State private var asaSuggestions: [RecommendationRow] = []
+    @State private var loadingASASuggestions = false
+    @State private var showASAOnboarding = false
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
-                searchAdsBannerIfNeeded
+                asaPrompt
                 addRow
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
                 Divider()
                 keywordTable
-                if !suggestedKeywords.isEmpty {
+                if !asaSuggestions.isEmpty {
                     Divider()
-                    suggestionsPanel
+                    asaSuggestionsPanel
                 }
+                Divider()
+                reviewSuggestionsPanel
             }
             .navigationDestination(for: UUID.self) { id in
                 if let kw = app.trackedKeywords.first(where: { $0.id == id }) {
@@ -45,48 +54,62 @@ struct KeywordsTab: View {
             if newKeywordCountry.isEmpty { newKeywordCountry = app.country }
         }
         .task(id: settingsArr.first?.searchAdsConnected) {
-            await loadSuggestions()
+            await loadASASuggestions()
         }
-        .sheet(isPresented: $showSearchAdsOnboarding) {
+        .sheet(isPresented: $showASAOnboarding) {
             SearchAdsOnboardingSheet()
         }
     }
 
+    /// One-line dismissible prompt. Shows only when ASA is not connected and
+    /// the user hasn't dismissed it. Disappears the moment they connect or
+    /// click the close icon.
     @ViewBuilder
-    private var searchAdsBannerIfNeeded: some View {
-        if let s = settingsArr.first, !s.searchAdsConnected {
-            HStack(spacing: 12) {
-                Image(systemName: "chart.line.uptrend.xyaxis")
+    private var asaPrompt: some View {
+        if let s = settingsArr.first, !s.searchAdsConnected, !s.dismissedASAPrompt {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
                     .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Want more accurate popularity? Connect Apple Search Ads.")
-                        .font(.callout.weight(.medium))
-                    Text("Orbion's free Demand Index already runs on every sync. Apple Search Ads (free, ~3 min) replaces it with Apple's official numbers and unlocks Apple-suggested keywords. Available in supported regions only.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption)
+                Button {
+                    showASAOnboarding = true
+                } label: {
+                    Text("Connect Apple Search Ads for Apple's official keyword popularity →")
+                        .font(.caption)
+                        .foregroundStyle(.tint)
                 }
+                .buttonStyle(.plain)
                 Spacer()
-                Button("Connect…") { showSearchAdsOnboarding = true }
+                Button {
+                    try? UserSettingsRepository.update(in: context) { $0.dismissedASAPrompt = true }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss")
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.tint.opacity(0.08))
+            .padding(.vertical, 6)
+            .background(.tint.opacity(0.06))
         }
     }
 
-    private var suggestionsPanel: some View {
+    private var asaSuggestionsPanel: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("Suggested by Apple Search Ads", systemImage: "sparkles")
                     .font(.headline)
                 Spacer()
-                if loadingSuggestions {
+                if loadingASASuggestions {
                     ProgressView().controlSize(.small)
                 }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(suggestedKeywords.prefix(20), id: \.keyword) { rec in
-                        suggestionChip(rec)
+                    ForEach(asaSuggestions.prefix(20), id: \.keyword) { rec in
+                        asaSuggestionChip(rec)
                     }
                 }
             }
@@ -95,11 +118,10 @@ struct KeywordsTab: View {
         .padding(.vertical, 12)
     }
 
-    private func suggestionChip(_ rec: RecommendationRow) -> some View {
+    private func asaSuggestionChip(_ rec: RecommendationRow) -> some View {
         let alreadyTracked = app.trackedKeywords.contains { $0.keyword == (rec.keyword ?? "").lowercased() }
         return HStack(spacing: 6) {
-            Text(rec.keyword ?? "")
-                .lineLimit(1)
+            Text(rec.keyword ?? "").lineLimit(1)
             if let pop = rec.popularity {
                 Text("\(pop)")
                     .font(.caption.monospaced())
@@ -109,7 +131,7 @@ struct KeywordsTab: View {
                 Image(systemName: "checkmark").foregroundStyle(.green)
             } else {
                 Button {
-                    addSuggestion(rec)
+                    addASASuggestion(rec)
                 } label: {
                     Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
                 }
@@ -121,7 +143,7 @@ struct KeywordsTab: View {
         .background(.background.tertiary, in: Capsule())
     }
 
-    private func addSuggestion(_ rec: RecommendationRow) {
+    private func addASASuggestion(_ rec: RecommendationRow) {
         guard let keyword = rec.keyword?.lowercased() else { return }
         let country = (rec.countryOrRegion?.lowercased() ?? app.country)
         if app.trackedKeywords.contains(where: { $0.keyword == keyword && $0.country == country && $0.status != .deleted }) {
@@ -139,22 +161,119 @@ struct KeywordsTab: View {
         try? context.save()
     }
 
-    private func loadSuggestions() async {
-        suggestedKeywords = []
+    private func loadASASuggestions() async {
+        asaSuggestions = []
         guard let s = settingsArr.first, s.searchAdsConnected else { return }
         guard let adamId = Int(app.appStoreId) else { return }
-        loadingSuggestions = true
-        defer { loadingSuggestions = false }
+        loadingASASuggestions = true
+        defer { loadingASASuggestions = false }
         do {
             let bundle = try SearchAdsCredentials.bundle(in: context)
-            suggestedKeywords = try await SearchAdsClient.shared.recommendations(
+            asaSuggestions = try await SearchAdsClient.shared.recommendations(
                 adamId: adamId,
                 countries: [app.country.uppercased()],
                 credentials: bundle
             )
         } catch {
-            // Silent failure — banner already explains the disconnected state, and
-            // recommendations are a nice-to-have.
+            // Silent fail — chip strip just doesn't render.
+        }
+    }
+
+    private var reviewSuggestionsPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Suggested from reviews", systemImage: "text.bubble.fill")
+                    .font(.headline)
+                Text("On-device, AI-extracted from how users describe your app")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if loadingReviewSuggestions {
+                    ProgressView().controlSize(.small)
+                }
+                Button {
+                    Task { await loadReviewSuggestions() }
+                } label: {
+                    Label(reviewSuggestions.isEmpty ? "Extract" : "Refresh",
+                          systemImage: "sparkles")
+                }
+                .buttonStyle(.bordered)
+                .disabled(loadingReviewSuggestions || app.reviews.count < 8)
+            }
+            if app.reviews.count < 8 {
+                Text("Need at least 8 reviews. Sync first to populate review data.")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            } else if reviewSuggestions.isEmpty {
+                Text("Tap Extract to surface keyword candidates pulled from how users describe your app.")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(reviewSuggestions) { sugg in
+                            reviewSuggestionChip(sugg)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .alert("Couldn't extract keywords",
+               isPresented: Binding(get: { reviewSuggestError != nil }, set: { _ in reviewSuggestError = nil })) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(reviewSuggestError ?? "")
+        }
+    }
+
+    private func reviewSuggestionChip(_ sugg: ReviewKeywordCandidate) -> some View {
+        let alreadyTracked = app.trackedKeywords.contains { $0.keyword == sugg.keyword && $0.status != .deleted }
+        return HStack(spacing: 6) {
+            Text(sugg.keyword).lineLimit(1)
+            Text("\(sugg.mentionCount)×")
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+            if alreadyTracked {
+                Image(systemName: "checkmark").foregroundStyle(.green)
+            } else {
+                Button {
+                    addReviewSuggestion(sugg)
+                } label: {
+                    Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .help(sugg.reason)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.background.tertiary, in: Capsule())
+    }
+
+    private func addReviewSuggestion(_ sugg: ReviewKeywordCandidate) {
+        if app.trackedKeywords.contains(where: { $0.keyword == sugg.keyword && $0.country == app.country && $0.status != .deleted }) {
+            return
+        }
+        let kw = TrackedKeyword(
+            keyword: sugg.keyword,
+            country: app.country,
+            status: .active,
+            addedManually: false,
+            notes: "From review extraction (\(sugg.mentionCount) mentions): \(sugg.reason)",
+            app: app
+        )
+        context.insert(kw)
+        try? context.save()
+    }
+
+    private func loadReviewSuggestions() async {
+        loadingReviewSuggestions = true
+        defer { loadingReviewSuggestions = false }
+        do {
+            reviewSuggestions = try await ReviewKeywordExtractor.extract(forApp: app)
+        } catch {
+            reviewSuggestError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 
@@ -220,7 +339,7 @@ struct KeywordsTab: View {
                     TableColumn("Demand") { kw in
                         popularityCell(for: kw)
                     }
-                    .width(95)
+                    .width(170)
                     TableColumn("Last checked") { kw in
                         Text(lastCheckedText(for: kw))
                             .foregroundStyle(.secondary)
@@ -287,33 +406,38 @@ struct KeywordsTab: View {
 
     @ViewBuilder
     private func popularityCell(for kw: TrackedKeyword) -> some View {
-        // Prefer ASA when present (more accurate); otherwise fall back to
-        // Orbion Demand Index, then Reddit signal.
-        let priority: [PopularityProvider] = [.appleSearchAds, .orbionDemandIndex, .redditSignal]
-        let chosen = priority.lazy
-            .compactMap { provider in
-                kw.popularitySamples
-                    .filter { $0.providerRaw == provider.rawValue }
-                    .max { $0.fetchedAt < $1.fetchedAt }
-            }
-            .first
-
-        if let chosen {
-            HStack(spacing: 4) {
-                Text("\(chosen.popularityScore)")
-                    .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(popularityColor(for: chosen.popularityScore))
-                Text(chosen.provider.shortBadge)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(.background.tertiary, in: Capsule())
-            }
-            .help("\(chosen.provider.displayName) score, refreshed \(chosen.fetchedAt.formatted(.relative(presentation: .named)))")
-        } else {
-            Text("—").foregroundStyle(.tertiary)
+        let providers: [PopularityProvider] = [.appleSearchAds, .orbionDemandIndex]
+        let samples: [(PopularityProvider, KeywordPopularity)] = providers.compactMap { provider in
+            guard let s = kw.popularitySamples
+                .filter({ $0.providerRaw == provider.rawValue })
+                .max(by: { $0.fetchedAt < $1.fetchedAt })
+            else { return nil }
+            return (provider, s)
         }
+        if samples.isEmpty {
+            Text("—").foregroundStyle(.tertiary)
+        } else {
+            HStack(spacing: 4) {
+                ForEach(Array(samples.enumerated()), id: \.offset) { _, item in
+                    providerChip(provider: item.0, sample: item.1)
+                }
+            }
+        }
+    }
+
+    private func providerChip(provider: PopularityProvider, sample: KeywordPopularity) -> some View {
+        HStack(spacing: 3) {
+            Text(provider.shortBadge)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text("\(sample.popularityScore)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(popularityColor(for: sample.popularityScore))
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(.background.tertiary, in: Capsule())
+        .help("\(provider.displayName): \(sample.popularityScore)/100, refreshed \(sample.fetchedAt.formatted(.relative(presentation: .named)))")
     }
 
     private func popularityColor(for score: Int) -> Color {
@@ -355,16 +479,6 @@ struct KeywordsTab: View {
         let normalized = trimmed.lowercased()
         if app.trackedKeywords.contains(where: { $0.keyword == normalized && $0.country == newKeywordCountry && $0.status != .deleted }) {
             errorMessage = "That keyword is already tracked for this country."
-            return
-        }
-        // Plan limit gate.
-        let settings = UserSettingsRepository.current(in: context)
-        let quotas = PlanLimits.quotas(for: settings.subscriptionStatus)
-        let activeCount = (try? context.fetch(FetchDescriptor<TrackedKeyword>(
-            predicate: #Predicate { $0.statusRaw == "active" }
-        )).count) ?? 0
-        if activeCount >= quotas.keywordsTracked {
-            errorMessage = PlanGateError.keywordsLimitReached(limit: quotas.keywordsTracked).errorDescription
             return
         }
         let keyword = TrackedKeyword(

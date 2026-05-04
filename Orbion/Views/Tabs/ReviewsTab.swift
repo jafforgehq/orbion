@@ -12,6 +12,8 @@ struct ReviewsTab: View {
 
     @State private var clustering = false
     @State private var errorMessage: String?
+    @State private var topAction: String?
+    @State private var loadingTopAction = false
 
     var body: some View {
         let themes = app.reviewThemes.sorted { $0.reviewCount > $1.reviewCount }
@@ -19,8 +21,15 @@ struct ReviewsTab: View {
 
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("\(reviews.count.formatted()) review\(reviews.count == 1 ? "" : "s") collected")
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(reviews.count.formatted()) review\(reviews.count == 1 ? "" : "s") collected")
+                        .foregroundStyle(.secondary)
+                    if reviews.count >= 250 {
+                        Text("Apple's public RSS feed caps at the ~250 most recent reviews.")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
                 Spacer()
                 Button {
                     Task { await cluster() }
@@ -34,6 +43,11 @@ struct ReviewsTab: View {
             .padding(.vertical, 12)
 
             if !themes.isEmpty {
+                if topAction != nil || loadingTopAction {
+                    topActionCard
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 6)
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(themes) { theme in
@@ -53,7 +67,7 @@ struct ReviewsTab: View {
                                        description: Text("Reviews appear after the daily sync pulls them from the public iTunes RSS feed."))
             } else {
                 List(reviews) { review in
-                    ReviewRow(review: review)
+                    ReviewRow(review: review, app: app)
                 }
                 .listStyle(.plain)
             }
@@ -63,14 +77,59 @@ struct ReviewsTab: View {
         } message: { Text(errorMessage ?? "") }
     }
 
+    @ViewBuilder
+    private var topActionCard: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "sparkles")
+                .foregroundStyle(.tint)
+                .font(.title3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Highest-leverage action")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tint)
+                    .textCase(.uppercase)
+                if let action = topAction {
+                    Text(action)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if loadingTopAction {
+                    Text("Reading themes for the single biggest win…")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(.tint.opacity(0.10))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(.tint.opacity(0.3), lineWidth: 1)
+        )
+    }
+
     private func cluster() async {
         clustering = true
         defer { clustering = false }
         do {
             try await ReviewClusterer.shared.clusterIfNeeded(forApp: app, in: context)
+            // After clustering completes, ask FM for the top action.
+            await loadTopAction()
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    private func loadTopAction() async {
+        guard !app.reviewThemes.isEmpty else { return }
+        loadingTopAction = true
+        defer { loadingTopAction = false }
+        topAction = try? await ReviewActionPicker.topAction(for: app)
     }
 }
 
@@ -99,6 +158,11 @@ private struct ThemeChip: View {
 
 private struct ReviewRow: View {
     let review: Review
+    let app: TrackedApp
+
+    @State private var draftedReply: String?
+    @State private var isDrafting = false
+    @State private var draftError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -116,10 +180,98 @@ private struct ReviewRow: View {
                 if let v = review.appVersion { Text("v\(v)") }
                 if let a = review.authorName { Text(a) }
                 Text("\(Countries.flag(for: review.country)) \(review.country.uppercased())")
+                Spacer()
+                Button {
+                    Task { await draft() }
+                } label: {
+                    if isDrafting {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Label("Draft reply", systemImage: "sparkles")
+                            .font(.caption)
+                    }
+                }
+                .buttonStyle(.borderless)
+                .disabled(isDrafting)
             }
             .font(.caption2).foregroundStyle(.tertiary)
         }
         .padding(.vertical, 6)
+        .sheet(item: Binding(
+            get: { draftedReply.map { DraftedReply(text: $0) } },
+            set: { newValue in if newValue == nil { draftedReply = nil } }
+        )) { draft in
+            DraftedReplyView(text: draft.text, onClose: { draftedReply = nil })
+        }
+        .alert("Couldn't draft reply", isPresented: Binding(
+            get: { draftError != nil },
+            set: { _ in draftError = nil }
+        )) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(draftError ?? "")
+        }
+    }
+
+    private func draft() async {
+        isDrafting = true
+        defer { isDrafting = false }
+        do {
+            draftedReply = try await ReviewReplyDrafter.draft(for: review, app: app)
+        } catch {
+            draftError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+}
+
+private struct DraftedReply: Identifiable {
+    let id = UUID()
+    let text: String
+}
+
+private struct DraftedReplyView: View {
+    @State var text: String
+    let onClose: () -> Void
+
+    init(text: String, onClose: @escaping () -> Void) {
+        _text = State(initialValue: text)
+        self.onClose = onClose
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Draft reply", systemImage: "sparkles")
+                    .font(.headline)
+                Spacer()
+                Text("\(text.count) chars")
+                    .foregroundStyle(.secondary)
+                    .font(.caption.monospacedDigit())
+            }
+            Text("Generated on-device. Edit before posting in App Store Connect — Apple doesn't allow third-party APIs to post replies.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextEditor(text: $text)
+                .font(.body)
+                .frame(minHeight: 140)
+                .padding(8)
+                .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 8))
+            HStack {
+                Spacer()
+                Button("Close") { onClose() }
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                    onClose()
+                } label: {
+                    Label("Copy reply", systemImage: "doc.on.doc")
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(minWidth: 480)
     }
 }
 
