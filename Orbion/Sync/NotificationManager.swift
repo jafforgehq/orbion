@@ -67,4 +67,44 @@ final class NotificationManager {
             identifier: "orbion.one-star.\(appName).\(Int(Date().timeIntervalSince1970))"
         )
     }
+
+    // MARK: - PROVE loop
+
+    /// Fired the first time OutcomeScorer marks a rewrite as `.worked`. The
+    /// identifier is keyed off the change UUID so we never re-notify on the
+    /// same change.
+    func notifyOutcomeWorked(appName: String, fieldName: String, bestKeyword: String?, bestDelta: Int?, changeID: UUID) async {
+        let body: String
+        if let kw = bestKeyword, let delta = bestDelta, delta < 0 {
+            body = "\(fieldName) rewrite moved '\(kw)' \(abs(delta)) position\(abs(delta) == 1 ? "" : "s") on \(appName)."
+        } else {
+            body = "\(fieldName) rewrite improved ranks on \(appName)."
+        }
+        await notify(
+            title: "Your rewrite worked",
+            body: body,
+            identifier: "orbion.outcome.worked.\(changeID.uuidString)"
+        )
+    }
+
+    /// Fired the first time OutcomeScorer marks a rewrite as `.regressed`.
+    /// Suggests the user review/revert.
+    func notifyOutcomeRegressed(appName: String, fieldName: String, changeID: UUID) async {
+        await notify(
+            title: "A rewrite is hurting your ranks",
+            body: "The \(fieldName) rewrite on \(appName) regressed ranks on average. Consider reverting.",
+            identifier: "orbion.outcome.regressed.\(changeID.uuidString)"
+        )
+    }
+
+    /// Fired once when a non-auto-detectable pending rewrite (subtitle/keywords)
+    /// has been waiting >7 days without adoption. Reminds the user to either
+    /// mark it shipped or dismiss.
+    func notifyPendingNudge(appName: String, fieldName: String, daysSinceCopy: Int, changeID: UUID) async {
+        await notify(
+            title: "Did you ship the \(fieldName) rewrite?",
+            body: "Copied \(daysSinceCopy) days ago for \(appName). Tap Mark as shipped in the Rewriter sheet so Orbion can score it.",
+            identifier: "orbion.pending-nudge.\(changeID.uuidString)"
+        )
+    }
 }

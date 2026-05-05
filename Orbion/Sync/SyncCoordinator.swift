@@ -14,7 +14,6 @@ enum SyncStep: String, Sendable, CaseIterable {
     case rankTracking = "Checking rankings"
     case metadata = "Snapshotting metadata"
     case reviews = "Fetching reviews"
-    case popularity = "Refreshing keyword popularity"
 }
 
 @Observable
@@ -171,9 +170,14 @@ final class SyncCoordinator {
         do {
             try await rankTrackingSweep(context: context)
             try await metadataSnapshotSweep(context: context)
+            // After every metadata snapshot, check whether any pending rewrite
+            // candidates have been adopted on the live App Store listing.
+            await AdoptionDetector.detectAdoptions(in: context)
             try await reviewSweep(context: context)
-            await popularitySweep(context: context)
             await demandIndexSweep(context: context)
+            // Score outcomes last — after we have the freshest ranks, the
+            // 7/14/28-day windows reflect post-adoption movement accurately.
+            await OutcomeScorer.score(in: context)
         } catch {
             log.error("Daily refresh failed: \(error.localizedDescription, privacy: .public)")
             progress.lastError = error.localizedDescription
@@ -459,69 +463,6 @@ final class SyncCoordinator {
         for app in apps {
             try? await fetchReviews(forApp: app, country: app.country, in: context)
             progress.processedCount += 1
-        }
-    }
-
-    /// Refreshes Apple Search Ads popularity for any active keyword whose
-    /// latest sample is older than 7 days. Quietly skips when ASA isn't
-    /// connected.
-    private func popularitySweep(context: ModelContext) async {
-        progress.currentStep = .popularity
-        progress.processedCount = 0
-
-        let bundle: SearchAdsCredentialsBundle
-        do {
-            bundle = try SearchAdsCredentials.bundle(in: context)
-        } catch {
-            return
-        }
-
-        let staleCutoff = Date().addingTimeInterval(-7 * 86_400)
-        let allActive = (try? context.fetch(FetchDescriptor<TrackedKeyword>(
-            predicate: #Predicate { $0.statusRaw == "active" }
-        ))) ?? []
-
-        let stale = allActive.filter { keyword in
-            let latest = keyword.popularitySamples
-                .filter { $0.providerRaw == PopularityProvider.appleSearchAds.rawValue }
-                .max(by: { $0.fetchedAt < $1.fetchedAt })
-            return latest == nil || latest!.fetchedAt < staleCutoff
-        }
-        progress.totalCount = stale.count
-
-        for chunk in stale.chunked(into: 50) {
-            let request = chunk.map { kw in
-                PopularityKeyword(
-                    text: kw.keyword,
-                    countryCode: kw.country.uppercased(),
-                    languageCode: nil
-                )
-            }
-            do {
-                let rows = try await SearchAdsClient.shared.popularity(keywords: request, credentials: bundle)
-                for (kw, row) in zip(chunk, rows) {
-                    guard let popularity = row.popularity else { continue }
-                    let bidLow = row.bidAmount?.amount.flatMap { Decimal(string: $0) }
-                    let popularityRow = KeywordPopularity(
-                        keyword: kw.keyword,
-                        country: kw.country,
-                        popularityScore: popularity,
-                        bidLow: bidLow,
-                        bidHigh: bidLow,
-                        provider: .appleSearchAds,
-                        trackedKeyword: kw
-                    )
-                    context.insert(popularityRow)
-                }
-                try? context.save()
-            } catch {
-                log.error("Popularity batch failed: \(error.localizedDescription, privacy: .public)")
-                if case SearchAdsError.oauthFailed = error {
-                    SearchAdsCredentials.disconnect(in: context)
-                }
-                break
-            }
-            progress.processedCount += chunk.count
         }
     }
 

@@ -7,14 +7,13 @@ import SwiftUI
 import SwiftData
 
 enum AppDetailTab: String, CaseIterable, Identifiable {
-    case overview, keywords, gaps, competitors, reviews, weeklyPlan
+    case overview, keywords, competitors, reviews, weeklyPlan
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .overview: return "Overview"
         case .keywords: return "Keywords"
-        case .gaps: return "Gaps"
         case .competitors: return "Competitors"
         case .reviews: return "Reviews"
         case .weeklyPlan: return "Weekly Plan"
@@ -25,7 +24,6 @@ enum AppDetailTab: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "info.circle"
         case .keywords: return "key"
-        case .gaps: return "rectangle.dashed"
         case .competitors: return "person.2"
         case .reviews: return "text.bubble"
         case .weeklyPlan: return "doc.text"
@@ -154,7 +152,6 @@ struct AppDetailView: View {
         switch tab {
         case .overview: OverviewTab(app: app)
         case .keywords: KeywordsTab(app: app)
-        case .gaps: GapAnalysisTab(app: app)
         case .competitors: CompetitorsTab(app: app)
         case .reviews: ReviewsTab(app: app)
         case .weeklyPlan: WeeklyPlanTab(app: app)

@@ -48,10 +48,16 @@ struct OnboardingView: View {
         VStack(spacing: 12) {
             Text("Welcome to Orbion")
                 .font(.largeTitle.weight(.semibold))
-            Text("Track your App Store rankings, mine reviews, and get a weekly plan that actually says something.")
+            Text("Find what to build. Grow what you shipped. Prove it's working.")
                 .multilineTextAlignment(.center)
+                .font(.title3)
+                .foregroundStyle(.primary)
+                .frame(maxWidth: 460)
+            Text("On-device ASO for indie devs — research markets before you build, rewrite metadata after you ship, and watch which rewrites actually move your ranks.")
+                .multilineTextAlignment(.center)
+                .font(.callout)
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: 420)
+                .frame(maxWidth: 460)
         }
     }
 

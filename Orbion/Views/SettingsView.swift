@@ -13,8 +13,6 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "gearshape") }
             AISettingsTab()
                 .tabItem { Label("AI", systemImage: "sparkles") }
-            IntegrationsSettingsTab()
-                .tabItem { Label("Integrations", systemImage: "link") }
             DataSettingsTab()
                 .tabItem { Label("Data", systemImage: "internaldrive") }
         }
@@ -77,51 +75,6 @@ private struct AISettingsTab: View {
             }
         }
         .formStyle(.grouped)
-    }
-}
-
-private struct IntegrationsSettingsTab: View {
-    @Environment(\.modelContext) private var context
-    @Query private var settingsArr: [UserSettings]
-    @State private var showSearchAdsOnboarding = false
-    @State private var confirmDisconnectASA = false
-
-    var body: some View {
-        Form {
-            Section("Apple Search Ads") {
-                if let s = settingsArr.first {
-                    if s.searchAdsConnected {
-                        LabeledContent("Status", value: "Connected")
-                        if let org = s.searchAdsOrgId {
-                            LabeledContent("Org ID", value: org)
-                        }
-                        if let key = s.searchAdsKeyId {
-                            LabeledContent("Key ID", value: key)
-                        }
-                        Button("Reconnect…") { showSearchAdsOnboarding = true }
-                        Button("Disconnect", role: .destructive) { confirmDisconnectASA = true }
-                    } else {
-                        LabeledContent("Status", value: "Not connected")
-                        Button("Connect Apple Search Ads…") { showSearchAdsOnboarding = true }
-                            .buttonStyle(.borderedProminent)
-                        Text("Free, ~3 minutes. Adds Apple's official keyword popularity numbers next to Orbion's Demand Index, and unlocks Apple-suggested keywords on the Keywords tab. Region-locked — Apple Search Ads isn't available in every country.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .sheet(isPresented: $showSearchAdsOnboarding) {
-            SearchAdsOnboardingSheet()
-        }
-        .alert("Disconnect Apple Search Ads?", isPresented: $confirmDisconnectASA) {
-            Button("Disconnect", role: .destructive) {
-                SearchAdsCredentials.disconnect(in: context)
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Removes the saved credentials and the .p8 key from Keychain. Apple's popularity badges will go blank until you reconnect; Orbion's Demand Index will continue working.")
-        }
     }
 }
 

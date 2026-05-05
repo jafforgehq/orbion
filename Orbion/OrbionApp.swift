@@ -65,4 +65,5 @@ extension Notification.Name {
     static let orbionGeneratePlan = Notification.Name("orbion.generatePlan")
     static let orbionRequestRemoveApp = Notification.Name("orbion.requestRemoveApp")
     static let orbionExportKeywordsCSV = Notification.Name("orbion.exportKeywordsCSV")
+    static let orbionShowResearch = Notification.Name("orbion.showResearch")
 }

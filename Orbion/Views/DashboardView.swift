@@ -63,9 +63,10 @@ struct DashboardView: View {
                 .font(.system(size: 56))
                 .foregroundStyle(.tint)
             VStack(spacing: 8) {
-                Text("Welcome to Orbion")
-                    .font(.title.weight(.semibold))
-                Text("On-device App Store Optimization for indie developers.\nNo signups, no API keys, no cloud.")
+                Text("Find what to build. Grow what you shipped. Prove it's working.")
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                Text("On-device ASO for indie devs. Three things, one Mac app.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -73,40 +74,52 @@ struct DashboardView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 featureRow(
-                    icon: "chart.line.uptrend.xyaxis",
-                    title: "Track ranks across markets",
-                    body: "Daily rank checks for every keyword you care about, automatic competitor discovery from the SERP."
-                )
-                featureRow(
-                    icon: "text.bubble.fill",
-                    title: "Mine reviews, draft replies",
-                    body: "Theme clustering surfaces what users complain about. One-click AI-drafted replies in your tone."
+                    icon: "magnifyingglass",
+                    title: "Find — research a market in 30 seconds",
+                    body: "Type any keyword, get a verdict (wide_open / workable / saturated / brutal) with cross-market comparison and long-tail variants."
                 )
                 featureRow(
                     icon: "sparkles",
-                    title: "AI writes your subtitle",
-                    body: "On-device Foundation Models drafts title / subtitle / description candidates that hit your target keywords."
+                    title: "Grow — rewrite metadata in your tone",
+                    body: "Foundation Models drafts title / subtitle / keywords / description candidates that hit your target keywords."
+                )
+                featureRow(
+                    icon: "checkmark.seal.fill",
+                    title: "Prove — see whether the rewrite worked",
+                    body: "Orbion tracks rank deltas after you ship and tells you which rewrites moved your ranks. No other ASO tool does this."
                 )
             }
             .padding(20)
-            .frame(maxWidth: 480)
+            .frame(maxWidth: 520)
             .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 12))
 
-            Button {
-                NotificationCenter.default.post(name: .orbionShowAddApp, object: nil)
-            } label: {
-                Label("Add your first app", systemImage: "plus")
-                    .font(.body.weight(.medium))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .keyboardShortcut("n", modifiers: [.command, .shift])
+            VStack(spacing: 10) {
+                Text("Where are you in your indie journey?")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    Button {
+                        NotificationCenter.default.post(name: .orbionShowResearch, object: nil)
+                    } label: {
+                        Label("Not sure what to build — Research", systemImage: "magnifyingglass")
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
 
-            Text("Paste an App Store URL or numeric ID — Orbion takes it from there.")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+                    Button {
+                        NotificationCenter.default.post(name: .orbionShowAddApp, object: nil)
+                    } label: {
+                        Label("Already shipped — Add my app", systemImage: "plus")
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                }
+            }
         }
         .padding(40)
         .frame(maxWidth: .infinity)
@@ -141,31 +154,14 @@ struct DashboardView: View {
         apps.reduce(0) { $0 + $1.reviews.count }
     }
 
-    @State private var signalNarrative: String?
-    @State private var loadingNarrative = false
-    @State private var narrativeAttempted = false
-
     private var movementsCard: some View {
         let movements = topMovements()
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Text("Today's signal").font(.headline)
-                if loadingNarrative {
-                    ProgressView().controlSize(.small)
-                }
-            }
-
-            if let narrative = signalNarrative, !narrative.isEmpty {
-                // FM-written news brief — concrete, references actual keywords/ranks.
-                Text(narrative)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if movements.isEmpty {
+            Text("Today's movements").font(.headline)
+            if movements.isEmpty {
                 Text("No rank movement to report yet — sync once to populate trend data.")
                     .foregroundStyle(.secondary)
             } else {
-                // Deterministic fallback list when FM is unavailable or still loading.
                 ForEach(movements, id: \.id) { row in
                     HStack {
                         Text(row.keyword)
@@ -180,16 +176,6 @@ struct DashboardView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 12))
-        .task(id: progress.lastCompletedAt) {
-            // Re-narrate after each completed sync. Skip if we already tried
-            // for this sync timestamp.
-            if !narrativeAttempted {
-                narrativeAttempted = true
-                loadingNarrative = true
-                defer { loadingNarrative = false }
-                signalNarrative = await SignalNarrator.narrative(forApps: apps)
-            }
-        }
     }
 
     private var syncCard: some View {

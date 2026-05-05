@@ -2,8 +2,7 @@
 //  Keychain.swift
 //  Orbion
 //
-//  Thin wrapper around Security framework for storing secrets like the
-//  Apple Search Ads .p8 private key, the Anthropic API key, and the DeepL key.
+//  Thin wrapper around Security framework for storing secrets.
 //
 //  All items use kSecAttrAccessibleWhenUnlockedThisDeviceOnly so they never
 //  leave this Mac (CloudKit Keychain sync is explicitly disabled).
@@ -91,6 +90,5 @@ enum Keychain {
 /// Stable account identifiers used across the app — keeps keychain string
 /// constants out of feature code.
 enum KeychainAccount {
-    static let searchAdsPrivateKey = "search-ads.p8"
     static let anthropicAPIKey = "anthropic.api-key"
 }

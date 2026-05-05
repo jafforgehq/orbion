@@ -10,23 +10,6 @@ struct OverviewTab: View {
     @Environment(\.modelContext) private var context
     let app: TrackedApp
 
-    @State private var hints: [FirstAppHint] = []
-    @State private var hintsLoading = false
-    @State private var hintsAttempted = false
-    @AppStorage private var hintsDismissed: Bool
-
-    init(app: TrackedApp) {
-        self.app = app
-        _hintsDismissed = AppStorage(wrappedValue: false, "orbion.firstAppHints.dismissed.\(app.id.uuidString)")
-    }
-
-    /// Show the first-time hints card while the app has no rank data and the
-    /// user hasn't dismissed it. Once a sync produces rankings, the user has
-    /// real signal and the hints become noise.
-    private var shouldShowHints: Bool {
-        !hintsDismissed && app.rankings.isEmpty
-    }
-
     @State private var asoScore: ASOScoreResult?
     @State private var asoRationale: ASORationale?
     @State private var loadingASORationale = false
@@ -34,9 +17,6 @@ struct OverviewTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if shouldShowHints {
-                    firstAppHintsCard
-                }
                 if let asoScore {
                     asoScoreCard(score: asoScore)
                 }
@@ -49,17 +29,12 @@ struct OverviewTab: View {
         .task(id: app.id) {
             // Compute deterministic score immediately on appearance.
             asoScore = ASOScorer.score(for: app)
-            // Then optional FM rationale.
+            // Then optional FM rationale (the only "what to fix next" generator
+            // — FirstAppHinter was removed because it overlapped without adding
+            // structure).
             loadingASORationale = true
             asoRationale = await ASORationaler.rationale(for: app, score: asoScore!)
             loadingASORationale = false
-
-            if shouldShowHints, !hintsAttempted {
-                hintsAttempted = true
-                hintsLoading = true
-                defer { hintsLoading = false }
-                hints = (try? await FirstAppHinter.generate(for: app)) ?? []
-            }
         }
     }
 
@@ -155,62 +130,6 @@ struct OverviewTab: View {
         case 40..<60: return .orange
         default: return .red
         }
-    }
-
-    private var firstAppHintsCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Three things I'd try first", systemImage: "sparkles")
-                    .font(.headline)
-                if hintsLoading {
-                    ProgressView().controlSize(.small)
-                }
-                Spacer()
-                Button {
-                    hintsDismissed = true
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Dismiss")
-            }
-
-            if hintsLoading && hints.isEmpty {
-                Text("Asking Foundation Models for next actions specific to \(app.name)…")
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
-            } else if hints.isEmpty {
-                Text("Couldn't generate AI hints right now. Open the Keywords tab and add the searches users would type into the App Store to find your app — that's the best starting point.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            } else {
-                VStack(spacing: 6) {
-                    ForEach(Array(hints.enumerated()), id: \.element.id) { idx, hint in
-                        hintRow(idx: idx + 1, hint: hint)
-                    }
-                }
-            }
-        }
-        .padding(14)
-        .background(.tint.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func hintRow(idx: Int, hint: FirstAppHint) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("\(idx).")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.tint)
-                .frame(width: 22, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(hint.title).font(.body.weight(.medium))
-                Text(hint.rationale).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .padding(10)
-        .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var statsRow: some View {

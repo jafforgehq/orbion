@@ -56,7 +56,7 @@ struct KeywordDetailView: View {
     }
 
     private var demandSourcesCard: some View {
-        let providers: [PopularityProvider] = [.appleSearchAds, .orbionDemandIndex]
+        let providers: [PopularityProvider] = [.orbionDemandIndex]
         let rows: [(provider: PopularityProvider, sample: KeywordPopularity?)] = providers.map { p in
             let sample = keyword.popularitySamples
                 .filter { $0.providerRaw == p.rawValue }
@@ -65,8 +65,8 @@ struct KeywordDetailView: View {
         }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("Demand sources").font(.headline)
-                Text("Multi-source — each provider scored 0–100")
+                Text("Demand").font(.headline)
+                Text("SERP-derived signal scored 0–100")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -112,7 +112,6 @@ struct KeywordDetailView: View {
 
     private func providerDescription(_ provider: PopularityProvider) -> String {
         switch provider {
-        case .appleSearchAds: return "Apple's official search popularity number. Most accurate. Refreshes weekly."
         case .orbionDemandIndex: return "Derived from SERP characteristics: result count, ratings, recency. Free, country-agnostic. Refreshes daily."
         }
     }

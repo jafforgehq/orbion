@@ -22,22 +22,19 @@ struct KeywordsTab: View {
     @State private var loadingReviewSuggestions = false
     @State private var reviewSuggestError: String?
 
-    @State private var asaSuggestions: [RecommendationRow] = []
-    @State private var loadingASASuggestions = false
-    @State private var showASAOnboarding = false
+    @State private var gapCandidates: [KeywordGapCandidate] = []
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
-                asaPrompt
                 addRow
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
                 Divider()
                 keywordTable
-                if !asaSuggestions.isEmpty {
+                if !gapCandidates.isEmpty {
                     Divider()
-                    asaSuggestionsPanel
+                    gapsPanel
                 }
                 Divider()
                 reviewSuggestionsPanel
@@ -53,63 +50,33 @@ struct KeywordsTab: View {
         .onAppear {
             if newKeywordCountry.isEmpty { newKeywordCountry = app.country }
         }
-        .task(id: settingsArr.first?.searchAdsConnected) {
-            await loadASASuggestions()
-        }
-        .sheet(isPresented: $showASAOnboarding) {
-            SearchAdsOnboardingSheet()
-        }
-    }
-
-    /// One-line dismissible prompt. Shows only when ASA is not connected and
-    /// the user hasn't dismissed it. Disappears the moment they connect or
-    /// click the close icon.
-    @ViewBuilder
-    private var asaPrompt: some View {
-        if let s = settingsArr.first, !s.searchAdsConnected, !s.dismissedASAPrompt {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                    .foregroundStyle(.tint)
-                    .font(.caption)
-                Button {
-                    showASAOnboarding = true
-                } label: {
-                    Text("Connect Apple Search Ads for Apple's official keyword popularity →")
-                        .font(.caption)
-                        .foregroundStyle(.tint)
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                Button {
-                    try? UserSettingsRepository.update(in: context) { $0.dismissedASAPrompt = true }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Dismiss")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-            .background(.tint.opacity(0.06))
+        .task(id: gapInputsKey) {
+            // Recompute gaps only when underlying data shape changes — same
+            // pattern the old GapAnalysisTab used.
+            gapCandidates = KeywordGapAnalyzer.analyze(app: app)
         }
     }
 
-    private var asaSuggestionsPanel: some View {
+
+    /// Stable key for the gap analyzer — recompute only when the inputs
+    /// actually change (mirrors the old GapAnalysisTab `.task(id:)` pattern).
+    private var gapInputsKey: String {
+        "\(app.id)|\(app.competitors.count)|\(app.trackedKeywords.count)|\(app.metadataSnapshots.count)"
+    }
+
+    private var gapsPanel: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Suggested by Apple Search Ads", systemImage: "sparkles")
+                Label("Gaps your competitors target", systemImage: "rectangle.dashed")
                     .font(.headline)
+                Text("Keywords \(gapCandidates.count) competitors mention that you don't")
+                    .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                if loadingASASuggestions {
-                    ProgressView().controlSize(.small)
-                }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(asaSuggestions.prefix(20), id: \.keyword) { rec in
-                        asaSuggestionChip(rec)
+                    ForEach(gapCandidates.prefix(20)) { candidate in
+                        gapChip(candidate)
                     }
                 }
             }
@@ -118,65 +85,59 @@ struct KeywordsTab: View {
         .padding(.vertical, 12)
     }
 
-    private func asaSuggestionChip(_ rec: RecommendationRow) -> some View {
-        let alreadyTracked = app.trackedKeywords.contains { $0.keyword == (rec.keyword ?? "").lowercased() }
+    private func gapChip(_ candidate: KeywordGapCandidate) -> some View {
+        let alreadyTracked = app.trackedKeywords.contains {
+            $0.keyword == candidate.keyword && $0.country == app.country && $0.status != .deleted
+        }
         return HStack(spacing: 6) {
-            Text(rec.keyword ?? "").lineLimit(1)
-            if let pop = rec.popularity {
-                Text("\(pop)")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-            }
+            Text(candidate.keyword).lineLimit(1)
+            Text(candidate.confidence.rawValue)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(gapConfidenceColor(candidate.confidence), in: Capsule())
+            Text("\(candidate.competitorMentionCount)×")
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
             if alreadyTracked {
                 Image(systemName: "checkmark").foregroundStyle(.green)
             } else {
                 Button {
-                    addASASuggestion(rec)
+                    addGapCandidate(candidate)
                 } label: {
                     Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
                 }
                 .buttonStyle(.plain)
             }
         }
+        .help("Mentioned by: \(candidate.mentionedBy.joined(separator: ", "))")
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(.background.tertiary, in: Capsule())
     }
 
-    private func addASASuggestion(_ rec: RecommendationRow) {
-        guard let keyword = rec.keyword?.lowercased() else { return }
-        let country = (rec.countryOrRegion?.lowercased() ?? app.country)
-        if app.trackedKeywords.contains(where: { $0.keyword == keyword && $0.country == country && $0.status != .deleted }) {
+    private func gapConfidenceColor(_ c: KeywordGapCandidate.Confidence) -> Color {
+        switch c {
+        case .high: return .green
+        case .medium: return .blue
+        case .low: return .gray
+        }
+    }
+
+    private func addGapCandidate(_ candidate: KeywordGapCandidate) {
+        if app.trackedKeywords.contains(where: { $0.keyword == candidate.keyword && $0.country == app.country && $0.status != .deleted }) {
             return
         }
         let kw = TrackedKeyword(
-            keyword: keyword,
-            country: country,
+            keyword: candidate.keyword,
+            country: app.country,
             status: .active,
             addedManually: false,
-            notes: "Suggested by Apple Search Ads",
+            notes: "From competitor gap analysis (\(candidate.competitorMentionCount) competitors)",
             app: app
         )
         context.insert(kw)
         try? context.save()
-    }
-
-    private func loadASASuggestions() async {
-        asaSuggestions = []
-        guard let s = settingsArr.first, s.searchAdsConnected else { return }
-        guard let adamId = Int(app.appStoreId) else { return }
-        loadingASASuggestions = true
-        defer { loadingASASuggestions = false }
-        do {
-            let bundle = try SearchAdsCredentials.bundle(in: context)
-            asaSuggestions = try await SearchAdsClient.shared.recommendations(
-                adamId: adamId,
-                countries: [app.country.uppercased()],
-                credentials: bundle
-            )
-        } catch {
-            // Silent fail — chip strip just doesn't render.
-        }
     }
 
     private var reviewSuggestionsPanel: some View {
@@ -406,7 +367,7 @@ struct KeywordsTab: View {
 
     @ViewBuilder
     private func popularityCell(for kw: TrackedKeyword) -> some View {
-        let providers: [PopularityProvider] = [.appleSearchAds, .orbionDemandIndex]
+        let providers: [PopularityProvider] = [.orbionDemandIndex]
         let samples: [(PopularityProvider, KeywordPopularity)] = providers.compactMap { provider in
             guard let s = kw.popularitySamples
                 .filter({ $0.providerRaw == provider.rawValue })

@@ -64,6 +64,9 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .orbionExportKeywordsCSV)) { _ in
             exportKeywordsCSV()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .orbionShowResearch)) { _ in
+            selection = .research
+        }
         .alert(
             pendingDeletion.map { "Remove \($0.name) from Orbion?" } ?? "",
             isPresented: Binding(
@@ -119,6 +122,7 @@ struct RootView: View {
         let reviews = app.reviews.count
         let snapshots = app.metadataSnapshots.count
         let reports = app.weeklyReports.count
+        let pendingChanges = app.pendingChanges.count
 
         var parts: [String] = []
         if keywords > 0 { parts.append("\(keywords) keyword\(keywords == 1 ? "" : "s")") }
@@ -127,6 +131,7 @@ struct RootView: View {
         if reviews > 0 { parts.append("\(reviews.formatted()) review\(reviews == 1 ? "" : "s")") }
         if snapshots > 0 { parts.append("\(snapshots) metadata snapshot\(snapshots == 1 ? "" : "s")") }
         if reports > 0 { parts.append("\(reports) weekly plan\(reports == 1 ? "" : "s")") }
+        if pendingChanges > 0 { parts.append("\(pendingChanges) tracked rewrite\(pendingChanges == 1 ? "" : "s")") }
 
         if parts.isEmpty {
             return "This app will be removed from Orbion. Cannot be undone."

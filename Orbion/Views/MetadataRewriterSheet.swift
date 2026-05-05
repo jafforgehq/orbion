@@ -121,7 +121,12 @@ struct MetadataRewriterSheet: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         ForEach(candidates) { candidate in
-                            CandidateRow(candidate: candidate, field: field, app: app)
+                            CandidateRow(
+                                candidate: candidate,
+                                field: field,
+                                app: app,
+                                targetKeywords: Array(selectedKeywords)
+                            )
                         }
                     }
                 }
@@ -183,9 +188,14 @@ private struct KeywordChip: View {
 }
 
 private struct CandidateRow: View {
+    @Environment(\.modelContext) private var context
     let candidate: RewriteCandidate
     let field: MetadataRewriter.Field
     let app: TrackedApp
+    /// Target keywords the user picked when generating these candidates. We
+    /// persist them with the PendingMetadataChange so OutcomeScorer can read
+    /// them without re-querying the UI later.
+    let targetKeywords: [String]
 
     @State private var copied = false
 
@@ -214,12 +224,14 @@ private struct CandidateRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
+            if let badge = trackingBadge {
+                trackingBadgeView(badge)
+            }
+
             HStack {
                 Spacer()
                 Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(candidate.text, forType: .string)
-                    copied = true
+                    copyAndTrack()
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
@@ -228,5 +240,126 @@ private struct CandidateRow: View {
         }
         .padding(12)
         .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// Existing tracked rewrites for this app + field whose candidate text is a
+    /// near-match for this candidate. Used to surface "you already shipped this
+    /// — here's what happened" instead of letting the user copy it again blind.
+    private var trackingBadge: TrackingBadgeInfo? {
+        let normalized = candidate.text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let priorChange = app.pendingChanges
+            .filter { $0.fieldRaw == field.rawValue }
+            .first { existing in
+                let existingNorm = existing.candidateText.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                return existingNorm == normalized
+            }
+        guard let change = priorChange else { return nil }
+        if let outcome = decodeOutcome(change.outcomeJSON), let adoptedAt = change.adoptedAt {
+            return .adopted(adoptedAt: adoptedAt, outcome: outcome)
+        }
+        if let adoptedAt = change.adoptedAt {
+            return .adoptedNoOutcomeYet(adoptedAt: adoptedAt)
+        }
+        return .copiedNotAdopted(copiedAt: change.copiedAt, manualField: !change.fieldIsAutoDetectable, change: change)
+    }
+
+    @ViewBuilder
+    private func trackingBadgeView(_ info: TrackingBadgeInfo) -> some View {
+        switch info {
+        case .copiedNotAdopted(let copiedAt, let manualField, let change):
+            HStack(spacing: 8) {
+                Image(systemName: "clock.badge.questionmark")
+                    .foregroundStyle(.orange)
+                Text("Copied \(copiedAt.formatted(.relative(presentation: .named))) — waiting for it to ship")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if manualField {
+                    Button("Mark as shipped") {
+                        AdoptionDetector.markAsShipped(change, in: context)
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                }
+            }
+        case .adoptedNoOutcomeYet(let adoptedAt):
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.seal")
+                    .foregroundStyle(.tint)
+                Text("Adopted \(adoptedAt.formatted(.relative(presentation: .named))) — outcome scoring kicks in at day 7")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .adopted(let adoptedAt, let outcome):
+            HStack(spacing: 8) {
+                Image(systemName: verdictIcon(outcome.verdict))
+                    .foregroundStyle(verdictColor(outcome.verdict))
+                Text(verdictText(outcome: outcome, adoptedAt: adoptedAt))
+                    .font(.caption)
+                    .foregroundStyle(.primary)
+            }
+        }
+    }
+
+    private func verdictIcon(_ v: OutcomeReport.Verdict) -> String {
+        switch v {
+        case .worked: return "arrow.down.right.circle.fill"
+        case .regressed: return "arrow.up.right.circle.fill"
+        case .inconclusive: return "minus.circle"
+        }
+    }
+
+    private func verdictColor(_ v: OutcomeReport.Verdict) -> Color {
+        switch v {
+        case .worked: return .green
+        case .regressed: return .red
+        case .inconclusive: return .secondary
+        }
+    }
+
+    private func verdictText(outcome: OutcomeReport, adoptedAt: Date) -> String {
+        let days = Int(Date().timeIntervalSince(adoptedAt) / 86_400)
+        if outcome.verdict == .worked, let kw = outcome.bestKeyword, let delta = outcome.bestDelta {
+            // delta is end - baseline; negative delta = improved rank.
+            let positions = abs(delta)
+            return "Adopted \(days)d ago — best win: '\(kw)' \(delta < 0 ? "+" : "−")\(positions) position\(positions == 1 ? "" : "s")"
+        }
+        if outcome.verdict == .regressed {
+            return "Adopted \(days)d ago — ranks regressed on average. Consider reverting."
+        }
+        return "Adopted \(days)d ago — outcome inconclusive so far"
+    }
+
+    private func decodeOutcome(_ data: Data?) -> OutcomeReport? {
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(OutcomeReport.self, from: data)
+    }
+
+    private func copyAndTrack() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(candidate.text, forType: .string)
+        copied = true
+
+        // Persist a PendingMetadataChange so OutcomeScorer can attribute future
+        // rank movement back to this rewrite. We always write a row even when
+        // an identical prior copy exists — duplicate copies are rare in
+        // practice and the dedupe logic in trackingBadge handles display.
+        guard let persistedField = MetadataChangeField(rawValue: field.rawValue) else { return }
+        let baseline = OutcomeScorer.captureBaseline(targetKeywords: targetKeywords, app: app)
+        let change = PendingMetadataChange(
+            field: persistedField,
+            candidateText: candidate.text,
+            targetKeywords: targetKeywords,
+            baselineRanksJSON: baseline,
+            app: app
+        )
+        context.insert(change)
+        try? context.save()
+    }
+
+    private enum TrackingBadgeInfo {
+        case copiedNotAdopted(copiedAt: Date, manualField: Bool, change: PendingMetadataChange)
+        case adoptedNoOutcomeYet(adoptedAt: Date)
+        case adopted(adoptedAt: Date, outcome: OutcomeReport)
     }
 }
