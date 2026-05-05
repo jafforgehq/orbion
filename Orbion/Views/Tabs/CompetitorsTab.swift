@@ -72,7 +72,7 @@ struct CompetitorsTab: View {
                         Text(last.formatted(.relative(presentation: .named)))
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("—").foregroundStyle(.tertiary)
+                        Text("-").foregroundStyle(.tertiary)
                     }
                 }
             }

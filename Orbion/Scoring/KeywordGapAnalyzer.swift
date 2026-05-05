@@ -5,7 +5,7 @@
 //  Surfaces keywords that multiple competitors target in their App Store
 //  listings (title + subtitle + first 200 chars of description) but the user
 //  is not currently tracking. Pure data analysis over existing metadata
-//  snapshots — no API calls.
+//  snapshots - no API calls.
 //
 
 import Foundation
@@ -19,7 +19,7 @@ struct KeywordGapCandidate: Identifiable, Sendable {
     /// Sample of the competitors who mention it (up to 3 names).
     let mentionedBy: [String]
     /// Highest-priority position that competitor reaches for any tracked keyword
-    /// — used as a soft signal of "this competitor is winning, take notes."
+    /// - used as a soft signal of "this competitor is winning, take notes."
     let topCompetitorScore: Double
     /// Soft indicator of confidence; the gap is real if multiple strong
     /// competitors agree on a keyword the user doesn't track.
@@ -35,7 +35,7 @@ struct KeywordGapCandidate: Identifiable, Sendable {
 }
 
 enum KeywordGapAnalyzer {
-    /// Cap result count — the UI is only useful when the list is actionable.
+    /// Cap result count - the UI is only useful when the list is actionable.
     private static let maxCandidates = 100
     /// Only the top-N competitors by score feed the analyzer. Long-tail
     /// competitors mostly contribute noise and they balloon the phrase set.
@@ -116,7 +116,7 @@ enum KeywordGapAnalyzer {
     // MARK: - Tokenization
 
     /// Returns 2-grams from the input text. 1-grams are too noisy to be useful
-    /// gap candidates — common verbs/adjectives like "amazing", "reach",
+    /// gap candidates - common verbs/adjectives like "amazing", "reach",
     /// "celebrate" overlap across many app listings without indicating real
     /// keyword opportunities. Bigrams encode intent ("anywhere anytime",
     /// "offline player") and surface targetable phrases.

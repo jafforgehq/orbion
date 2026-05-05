@@ -29,7 +29,7 @@ enum ReviewActionPicker {
         #if canImport(FoundationModels)
         let themes = app.reviewThemes.sorted { $0.reviewCount > $1.reviewCount }
         guard !themes.isEmpty else {
-            throw PickerError.generationFailed("No review themes yet — cluster first.")
+            throw PickerError.generationFailed("No review themes yet - cluster first.")
         }
         let prompt = buildPrompt(app: app, themes: themes)
         do {
@@ -49,7 +49,7 @@ enum ReviewActionPicker {
         lines.append("")
         lines.append("Themes (sorted by review count):")
         for t in themes.prefix(10) {
-            lines.append("- \"\(t.label)\" — \(t.sentiment.rawValue), \(t.reviewCount) mentions")
+            lines.append("- \"\(t.label)\" - \(t.sentiment.rawValue), \(t.reviewCount) mentions")
             for q in t.sampleQuotes.prefix(2) {
                 lines.append("    quote: \(String(q.prefix(140)))")
             }

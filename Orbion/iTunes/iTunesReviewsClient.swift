@@ -88,7 +88,7 @@ actor iTunesReviewsClient {
 
     private func parseReview(_ entry: [String: Any]) -> FetchedReview? {
         // Reviews carry `author`, `im:rating`, `content`. App metadata entries
-        // carry `im:image`, `im:price`, `category` etc. — skip those.
+        // carry `im:image`, `im:price`, `category` etc. - skip those.
         guard
             let id = label(entry["id"]),
             let ratingString = label(entry["im:rating"]),

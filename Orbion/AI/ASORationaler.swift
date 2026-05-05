@@ -3,7 +3,7 @@
 //  Orbion
 //
 //  Optional FM enrichment for the deterministic ASO Score: writes a one-paragraph
-//  summary + 3 ordered next steps. Falls back gracefully if FM is unavailable —
+//  summary + 3 ordered next steps. Falls back gracefully if FM is unavailable -
 //  the deterministic breakdown is the source of truth.
 //
 
@@ -42,7 +42,7 @@ enum ASORationaler {
         lines.append("")
         lines.append("Section breakdown:")
         for s in score.sections {
-            lines.append("- \(s.title): \(s.earned)/\(s.max) — \(s.detail)")
+            lines.append("- \(s.title): \(s.earned)/\(s.max) - \(s.detail)")
         }
         lines.append("")
         if let lowest = score.lowestSection {

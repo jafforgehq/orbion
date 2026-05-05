@@ -59,7 +59,7 @@ enum ReviewReplyDrafter {
         case 3:
             lines.append("Tone: appreciative but actionable. Thank them, address the mixed feedback, suggest one improvement coming.")
         default:
-            lines.append("Tone: warm, sincere, brief. Reference what they specifically liked. Avoid generic 'thanks for the review' — sound like a human.")
+            lines.append("Tone: warm, sincere, brief. Reference what they specifically liked. Avoid generic 'thanks for the review' - sound like a human.")
         }
         lines.append("Length: ≤300 characters. No emojis. No exclamation chains. Don't quote the review back at them.")
         return lines.joined(separator: "\n")

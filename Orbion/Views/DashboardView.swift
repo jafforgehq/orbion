@@ -13,7 +13,7 @@ struct DashboardView: View {
     /// Reading the @Observable SyncProgress directly here makes SwiftUI
     /// re-render the sync card whenever isRunning / processedCount /
     /// currentStep changes. (Previously this was wrapped in `@State` which
-    /// broke observation — the card never updated mid-sync.)
+    /// broke observation - the card never updated mid-sync.)
     private var progress: SyncProgress { SyncCoordinator.shared.progress }
 
     var body: some View {
@@ -75,17 +75,17 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 12) {
                 featureRow(
                     icon: "magnifyingglass",
-                    title: "Find — research a market in 30 seconds",
+                    title: "Find - research a market in 30 seconds",
                     body: "Type any keyword, get a verdict (wide_open / workable / saturated / brutal) with cross-market comparison and long-tail variants."
                 )
                 featureRow(
                     icon: "sparkles",
-                    title: "Grow — rewrite metadata in your tone",
+                    title: "Grow - rewrite metadata in your tone",
                     body: "Foundation Models drafts title / subtitle / keywords / description candidates that hit your target keywords."
                 )
                 featureRow(
                     icon: "checkmark.seal.fill",
-                    title: "Prove — see whether the rewrite worked",
+                    title: "Prove - see whether the rewrite worked",
                     body: "Orbion tracks rank deltas after you ship and tells you which rewrites moved your ranks. No other ASO tool does this."
                 )
             }
@@ -101,7 +101,7 @@ struct DashboardView: View {
                     Button {
                         NotificationCenter.default.post(name: .orbionShowResearch, object: nil)
                     } label: {
-                        Label("Not sure what to build — Research", systemImage: "magnifyingglass")
+                        Label("Not sure what to build - Research", systemImage: "magnifyingglass")
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                     }
@@ -111,7 +111,7 @@ struct DashboardView: View {
                     Button {
                         NotificationCenter.default.post(name: .orbionShowAddApp, object: nil)
                     } label: {
-                        Label("Already shipped — Add my app", systemImage: "plus")
+                        Label("Already shipped - Add my app", systemImage: "plus")
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                     }
@@ -159,7 +159,7 @@ struct DashboardView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text("Today's movements").font(.headline)
             if movements.isEmpty {
-                Text("No rank movement to report yet — sync once to populate trend data.")
+                Text("No rank movement to report yet - sync once to populate trend data.")
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(movements, id: \.id) { row in

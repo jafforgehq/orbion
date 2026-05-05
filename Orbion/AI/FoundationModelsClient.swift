@@ -255,7 +255,7 @@ struct FMWeeklyPlan: Sendable {
     @Guide(description: "Up to 5 actionable keyword opportunities, each with rationale and a confidence label.")
     let keywordOpportunities: [FMKeywordOpportunity]
 
-    @Guide(description: "A single recommended metadata test (subtitle, description, screenshots, etc.) — null if no test is justified.")
+    @Guide(description: "A single recommended metadata test (subtitle, description, screenshots, etc.) - null if no test is justified.")
     let recommendedMetadataTest: FMMetadataTest?
 
     @Guide(description: "Three concrete next actions ordered by expected impact.")
@@ -413,7 +413,7 @@ struct FMSignalNarrative: Sendable {
 struct FMCompetitorIntel: Sendable {
     @Guide(description: "3 specific things this competitor does well. Each item references concrete metadata (their subtitle wording, keyword choices, screenshot strategy). One short sentence each.")
     let strengths: [String]
-    @Guide(description: "3 specific gaps in this competitor's listing — angles or keywords they're not covering that the user could win. One short sentence each.")
+    @Guide(description: "3 specific gaps in this competitor's listing - angles or keywords they're not covering that the user could win. One short sentence each.")
     let weaknesses: [String]
 }
 
@@ -445,7 +445,7 @@ struct FMFirstAppHints: Sendable {
 struct FMFirstAppAction: Sendable {
     @Guide(description: "Short imperative action title, e.g., 'Add `meditation timer` to your subtitle'.")
     let title: String
-    @Guide(description: "1–2 sentence rationale grounded in the data — what changed, what's missing, what's the leverage.")
+    @Guide(description: "1–2 sentence rationale grounded in the data - what changed, what's missing, what's the leverage.")
     let rationale: String
 }
 

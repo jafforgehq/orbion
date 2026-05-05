@@ -30,7 +30,7 @@ struct OverviewTab: View {
             // Compute deterministic score immediately on appearance.
             asoScore = ASOScorer.score(for: app)
             // Then optional FM rationale (the only "what to fix next" generator
-            // — FirstAppHinter was removed because it overlapped without adding
+            // - FirstAppHinter was removed because it overlapped without adding
             // structure).
             loadingASORationale = true
             asoRationale = await ASORationaler.rationale(for: app, score: asoScore!)
@@ -153,6 +153,7 @@ struct OverviewTab: View {
 
     private var quickActions: some View {
         let progress = SyncCoordinator.shared.progress
+        let eligibility = app.weeklyPlanEligibility
         return VStack(alignment: .leading, spacing: 8) {
             Text("Quick actions").font(.headline)
             HStack {
@@ -176,6 +177,15 @@ struct OverviewTab: View {
                     Label("Generate Weekly Plan", systemImage: "sparkles")
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(!eligibility.canGenerate)
+                .help(eligibility.canGenerate ? "Generate a weekly ASO plan from the latest data" : eligibility.reason)
+            }
+            // Inline reason when the button is disabled, so the constraint is
+            // visible without the user having to hover for the tooltip.
+            if !eligibility.canGenerate {
+                Text(eligibility.reason)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -185,7 +195,7 @@ struct OverviewTab: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text("Recent rank movements").font(.headline)
             if movements.isEmpty {
-                Text("No movement data yet — sync once to see deltas.")
+                Text("No movement data yet - sync once to see deltas.")
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(movements, id: \.id) { row in

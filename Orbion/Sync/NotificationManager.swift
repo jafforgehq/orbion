@@ -55,7 +55,7 @@ final class NotificationManager {
     func notifyCompetitorChange(competitorName: String, appName: String, what: String) async {
         await notify(
             title: "\(competitorName) changed their listing",
-            body: "\(what) — competing with \(appName).",
+            body: "\(what) - competing with \(appName).",
             identifier: "orbion.competitor-change.\(competitorName).\(Int(Date().timeIntervalSince1970))"
         )
     }

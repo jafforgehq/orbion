@@ -39,7 +39,7 @@ struct AddAppView: View {
                 Text("904237743")
             }
             .font(.system(.caption, design: .monospaced))
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
 
             TextField("App Store URL or ID", text: $rawInput, prompt: Text("https://apps.apple.com/..."))
                 .textFieldStyle(.roundedBorder)

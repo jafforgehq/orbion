@@ -35,7 +35,7 @@ enum AppStoreInputParser {
             return AppStoreInput(appStoreId: id, country: nil)
         }
 
-        // URL — must be apps.apple.com or itunes.apple.com
+        // URL - must be apps.apple.com or itunes.apple.com
         guard let url = URL(string: trimmed) else {
             throw ItunesError.invalidInput("Not a valid URL or App Store ID")
         }

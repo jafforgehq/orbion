@@ -9,7 +9,7 @@
 //
 //  Auto-detection only runs for fields iTunes Lookup actually returns
 //  (title, description). Subtitle/keywords get a manual mark-as-shipped
-//  affordance — Apple doesn't expose those through any public API.
+//  affordance - Apple doesn't expose those through any public API.
 //
 
 import Foundation
@@ -19,7 +19,7 @@ import OSLog
 enum AdoptionDetector {
     private static let log = Logger(subsystem: "app.orbion", category: "adoption")
 
-    /// Lookback window — pending changes older than this are abandoned. 14 days
+    /// Lookback window - pending changes older than this are abandoned. 14 days
     /// is enough for a typical "copy → submit App Review → ship" cycle.
     static let lookbackDays: Int = 14
 
@@ -28,7 +28,7 @@ enum AdoptionDetector {
     /// "submit → review → release" cycle plus a couple days of slack.
     static let nudgeAfterDays: Int = 7
 
-    /// Run after every metadata snapshot sweep. Idempotent — already-adopted
+    /// Run after every metadata snapshot sweep. Idempotent - already-adopted
     /// rows are skipped, and the substring match is deterministic.
     @MainActor
     static func detectAdoptions(in context: ModelContext) async {
@@ -46,7 +46,7 @@ enum AdoptionDetector {
             guard let app = change.app else { continue }
 
             if change.fieldIsAutoDetectable {
-                // Use the most recent snapshot — the metadata sweep just
+                // Use the most recent snapshot - the metadata sweep just
                 // inserted a new one if the live metadata changed.
                 let snapshots = app.metadataSnapshots.sorted { $0.fetchedAt > $1.fetchedAt }
                 guard let latest = snapshots.first else { continue }
@@ -99,9 +99,9 @@ enum AdoptionDetector {
         let normCandidate = normalize(candidate)
         let normLive = normalize(live)
         if normCandidate.isEmpty { return false }
-        // Direct substring — the typical case.
+        // Direct substring - the typical case.
         if normLive.contains(normCandidate) { return true }
-        // Partial — fail tolerantly: if half of the candidate length matches
+        // Partial - fail tolerantly: if half of the candidate length matches
         // contiguously, count it. Guards against trailing punctuation edits.
         let half = max(20, normCandidate.count / 2)
         let prefix = String(normCandidate.prefix(half))

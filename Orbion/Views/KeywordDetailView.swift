@@ -102,7 +102,7 @@ struct KeywordDetailView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             } else {
-                Text("—").foregroundStyle(.tertiary)
+                Text("-").foregroundStyle(.tertiary)
             }
         }
         .padding(.horizontal, 10)
@@ -208,7 +208,7 @@ struct KeywordDetailView: View {
                 Text("Snapshot from \(snapshot.fetchedAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                Text("No SERP recorded yet — sync this keyword to populate.")
+                Text("No SERP recorded yet - sync this keyword to populate.")
                     .foregroundStyle(.secondary)
             }
         }

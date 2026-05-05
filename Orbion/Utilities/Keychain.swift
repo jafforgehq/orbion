@@ -87,7 +87,7 @@ enum Keychain {
     }
 }
 
-/// Stable account identifiers used across the app — keeps keychain string
+/// Stable account identifiers used across the app - keeps keychain string
 /// constants out of feature code.
 enum KeychainAccount {
     static let anthropicAPIKey = "anthropic.api-key"

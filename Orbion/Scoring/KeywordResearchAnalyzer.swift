@@ -154,12 +154,12 @@ enum KeywordResearchAnalyzer {
         -> (ResearchVerdict, String)
     {
         if resultCount == 0 {
-            return (.wideOpen, "No results returned — keyword has essentially no targeting from any app.")
+            return (.wideOpen, "No results returned - keyword has essentially no targeting from any app.")
         }
         if let avg = top10Avg, avg > 100_000 {
             return (
                 .brutal,
-                "Top 10 averages \(formatCount(avg)) ratings — incumbents are entrenched. Pick a long-tail variant instead."
+                "Top 10 averages \(formatCount(avg)) ratings - incumbents are entrenched. Pick a long-tail variant instead."
             )
         }
         if let avg = top10Avg, avg > 10_000, titleMatch >= 0.5 {

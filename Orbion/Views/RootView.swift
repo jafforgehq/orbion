@@ -137,7 +137,7 @@ struct RootView: View {
             return "This app will be removed from Orbion. Cannot be undone."
         }
         let detail = parts.joined(separator: ", ")
-        return "All linked data will be deleted (\(detail)). The app stays on the App Store — Orbion just stops tracking it. Cannot be undone."
+        return "All linked data will be deleted (\(detail)). The app stays on the App Store - Orbion just stops tracking it. Cannot be undone."
     }
 
     private var mainSplitView: some View {

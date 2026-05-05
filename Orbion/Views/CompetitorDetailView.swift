@@ -150,7 +150,7 @@ struct CompetitorDetailView: View {
             } else {
                 Table(competitor.overlaps.sorted { $0.latestPosition < $1.latestPosition }) {
                     TableColumn("Keyword") { o in
-                        Text(o.trackedKeyword?.keyword ?? "—")
+                        Text(o.trackedKeyword?.keyword ?? "-")
                     }
                     TableColumn("Latest #") { o in
                         Text("\(o.latestPosition)")

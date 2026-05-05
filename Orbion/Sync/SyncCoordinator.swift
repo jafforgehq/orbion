@@ -87,7 +87,7 @@ final class SyncCoordinator {
 
         // Seed keyword suggestions using the deterministic heuristic. FM
         // suggestion is async + can take 5–10s when Apple Intelligence is
-        // active — blocks the AddApp dialog. The heuristic produces a solid
+        // active - blocks the AddApp dialog. The heuristic produces a solid
         // baseline instantly; users can add more via the FM-powered
         // "Suggested from reviews" panel after the first sync.
         for suggestion in KeywordSuggester.suggest(forApp: app) {
@@ -156,7 +156,7 @@ final class SyncCoordinator {
         return ranking
     }
 
-    /// Daily refresh — fans out one search per unique (keyword, country) pair.
+    /// Daily refresh - fans out one search per unique (keyword, country) pair.
     func runDailyRefresh(context: ModelContext) async {
         progress.isRunning = true
         progress.lastError = nil
@@ -175,7 +175,7 @@ final class SyncCoordinator {
             await AdoptionDetector.detectAdoptions(in: context)
             try await reviewSweep(context: context)
             await demandIndexSweep(context: context)
-            // Score outcomes last — after we have the freshest ranks, the
+            // Score outcomes last - after we have the freshest ranks, the
             // 7/14/28-day windows reflect post-adoption movement accurately.
             await OutcomeScorer.score(in: context)
         } catch {
@@ -413,7 +413,7 @@ final class SyncCoordinator {
     }
 
     /// Computes Orbion's SERP-derived Demand Index for every active keyword
-    /// after the latest rank sweep. Free, country-agnostic — works wherever
+    /// after the latest rank sweep. Free, country-agnostic - works wherever
     /// iTunes Search works.
     private func demandIndexSweep(context: ModelContext) async {
         let cutoff = Date().addingTimeInterval(-24 * 3600)
@@ -470,7 +470,7 @@ final class SyncCoordinator {
         let appId = app.id
         let appStoreIdValue = app.appStoreId
 
-        // Existing source IDs to dedupe — covers both RSS and ASC reviews
+        // Existing source IDs to dedupe - covers both RSS and ASC reviews
         // (the source IDs differ but dedupe still works because ASC IDs are
         // namespaced as well).
         var existingFetch = FetchDescriptor<Review>(

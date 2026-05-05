@@ -52,7 +52,7 @@ final class WeeklyPlanGenerator {
     static let shared = WeeklyPlanGenerator()
 
     func generate(forApp app: TrackedApp, in context: ModelContext) async throws {
-        // Always compute the heuristic plan — it's the fallback and the source
+        // Always compute the heuristic plan - it's the fallback and the source
         // for the structured fields the UI renders.
         let plan = build(for: app)
 
@@ -253,7 +253,7 @@ final class WeeklyPlanGenerator {
         keywords.compactMap { kw -> WeeklyPlanOutput.KeywordOpportunity? in
             let latest = kw.rankings.sorted { $0.checkedAt > $1.checkedAt }.first
             let pos = latest?.position
-            // Only keywords ranking 11-60 — these are the realistic improvement targets.
+            // Only keywords ranking 11-60 - these are the realistic improvement targets.
             guard let p = pos, (11...60).contains(p) else { return nil }
             let confidence: WeeklyPlanOutput.KeywordOpportunity.Confidence
             switch p {
@@ -265,7 +265,7 @@ final class WeeklyPlanGenerator {
                 keyword: kw.keyword,
                 country: kw.country,
                 currentRank: pos,
-                reason: "Ranks #\(p) — within reach of top 10 with targeted metadata changes.",
+                reason: "Ranks #\(p) - within reach of top 10 with targeted metadata changes.",
                 recommendedAction: "Add `\(kw.keyword)` to the subtitle if not already present, and ensure it appears in the first 100 chars of description.",
                 confidence: confidence
             )
@@ -303,7 +303,7 @@ final class WeeklyPlanGenerator {
             if recent.count >= 3 && recent.allSatisfy({ $0.position == nil }) {
                 return WeeklyPlanOutput.KeywordAvoid(
                     keyword: kw.keyword,
-                    reason: "Hasn't appeared in the top 200 across recent checks. Either too saturated or too off-topic for your app — consider pausing."
+                    reason: "Hasn't appeared in the top 200 across recent checks. Either too saturated or too off-topic for your app - consider pausing."
                 )
             }
             return nil
@@ -323,10 +323,10 @@ final class WeeklyPlanGenerator {
             actions.append("Push `\(opp.keyword)` toward the top 10 with the recommended action above.")
         }
         if let painPoint = themes.first(where: { $0.sentiment == .complaint }), painPoint.reviewCount >= 5 {
-            actions.append("Address the recurring complaint \"\(painPoint.label)\" — \(painPoint.reviewCount) reviews mention it.")
+            actions.append("Address the recurring complaint \"\(painPoint.label)\" - \(painPoint.reviewCount) reviews mention it.")
         }
         if actions.isEmpty {
-            actions.append("Keep the daily sync running and revisit next week — you don't have enough signal for a confident next action yet.")
+            actions.append("Keep the daily sync running and revisit next week - you don't have enough signal for a confident next action yet.")
         }
         return actions
     }
@@ -339,7 +339,7 @@ final class WeeklyPlanGenerator {
             bits.append("\(app.name) had \(wins) win\(wins == 1 ? "" : "s") and \(losses) loss\(losses == 1 ? "" : "es") this week.")
         }
         if opportunities > 0 {
-            bits.append("\(opportunities) keyword\(opportunities == 1 ? "" : "s") sit in the 11–60 sweet spot — the most realistic targets to push into the top 10.")
+            bits.append("\(opportunities) keyword\(opportunities == 1 ? "" : "s") sit in the 11–60 sweet spot - the most realistic targets to push into the top 10.")
         }
         if themesCount > 0 {
             bits.append("Review themes are clustered (\(themesCount)) and show up in the actions below.")
@@ -376,7 +376,7 @@ final class WeeklyPlanGenerator {
         if !opportunities.isEmpty {
             out += "### Keyword opportunities\n"
             for opp in opportunities {
-                out += "- **\(opp.keyword)** (\(opp.country.uppercased())) — currently #\(opp.currentRank.map(String.init) ?? "—"). \(opp.reason) _Confidence: \(opp.confidence.rawValue)._\n"
+                out += "- **\(opp.keyword)** (\(opp.country.uppercased())) - currently #\(opp.currentRank.map(String.init) ?? "-"). \(opp.reason) _Confidence: \(opp.confidence.rawValue)._\n"
                 out += "  - Action: \(opp.recommendedAction)\n"
             }
             out += "\n"
@@ -391,7 +391,7 @@ final class WeeklyPlanGenerator {
         }
         if !avoid.isEmpty {
             out += "### Keywords to avoid / drop\n"
-            for a in avoid { out += "- **\(a.keyword)** — \(a.reason)\n" }
+            for a in avoid { out += "- **\(a.keyword)** - \(a.reason)\n" }
             out += "\n"
         }
         out += "### Next actions\n"

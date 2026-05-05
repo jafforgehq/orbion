@@ -3,7 +3,7 @@
 //  Orbion
 //
 //  Composite 0–100 health metric for a tracked app's ASO. Pure deterministic
-//  function over the data Orbion already collects — no API calls. Used by
+//  function over the data Orbion already collects - no API calls. Used by
 //  OverviewTab as a single number plus a per-category breakdown.
 //
 
@@ -53,7 +53,7 @@ enum ASOScorer {
             return ASOScoreSection(
                 title: "Title keyword presence",
                 earned: 0, max: weights.titleKeywords,
-                detail: "No active keywords yet — track a few first."
+                detail: "No active keywords yet - track a few first."
             )
         }
         let titleLower = app.name.lowercased()
@@ -84,14 +84,14 @@ enum ASOScorer {
             return ASOScoreSection(
                 title: "Description keyword density",
                 earned: 0, max: weights.descriptionDensity,
-                detail: "No description in latest snapshot — wait for a sync to pull it."
+                detail: "No description in latest snapshot - wait for a sync to pull it."
             )
         }
         guard !activeKeywords.isEmpty else {
             return ASOScoreSection(
                 title: "Description keyword density",
                 earned: 0, max: weights.descriptionDensity,
-                detail: "No active keywords yet — track a few first."
+                detail: "No active keywords yet - track a few first."
             )
         }
         let present = activeKeywords.filter { descLower.contains($0) }.count
@@ -161,14 +161,14 @@ enum ASOScorer {
             .filter { $0.status != .deleted }
             .map { $0.country.lowercased() })
         let count = trackedCountries.count
-        // Full credit at 5+ markets — beyond that is mostly diminishing returns
+        // Full credit at 5+ markets - beyond that is mostly diminishing returns
         // for an indie dev.
         let cappedCount = min(count, 5)
         let ratio = Double(cappedCount) / 5.0
         let earned = Int((ratio * Double(weights.localization)).rounded())
         let detail: String
         if count <= 1 {
-            detail = "Tracking only \(count) market — adding 2–3 more catches international demand cheaply."
+            detail = "Tracking only \(count) market - adding 2–3 more catches international demand cheaply."
         } else {
             detail = "Tracking \(count) market\(count == 1 ? "" : "s")."
         }

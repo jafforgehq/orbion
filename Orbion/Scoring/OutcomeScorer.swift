@@ -6,7 +6,7 @@
 //  PendingMetadataChange, computes per-target-keyword rank deltas at 7/14/28
 //  day windows from the adoption date, and rolls them into a verdict.
 //
-//  Runs after every rank tracking sweep — outcomes only get sharper as ranks
+//  Runs after every rank tracking sweep - outcomes only get sharper as ranks
 //  accumulate. Verdict thresholds are intentionally loose: indie devs care
 //  about "did this help, hurt, or do nothing" not 95% confidence intervals.
 //
@@ -21,7 +21,7 @@ enum OutcomeScorer {
     /// Windows we score, in days post-adoption.
     static let windowDays: [Int] = [7, 14, 28]
 
-    /// "Worked" / "regressed" cutoff — average rank improvement (or regression)
+    /// "Worked" / "regressed" cutoff - average rank improvement (or regression)
     /// of ≥3 positions across all target keywords. Tuned to err on the side of
     /// declaring "inconclusive" rather than crowing about a false positive.
     static let verdictThreshold: Double = 3.0
@@ -130,7 +130,7 @@ enum OutcomeScorer {
                 app: app
             )
             windows.append(window.report(days: days))
-            // Track best keyword/delta in this window — overwrites with each
+            // Track best keyword/delta in this window - overwrites with each
             // longer window so the final values reflect the latest read.
             if let k = window.bestKeyword, let d = window.bestDelta {
                 bestKeyword = k
@@ -175,7 +175,7 @@ enum OutcomeScorer {
                 .filter { $0.keyword.lowercased() == keyword && $0.checkedAt <= windowEnd }
                 .sorted { $0.checkedAt > $1.checkedAt }
                 .first
-            // Treat "not in top 200" as 201 for delta math — slight optimism
+            // Treat "not in top 200" as 201 for delta math - slight optimism
             // bias but consistent with how the keywords table renders rank.
             let baselinePos = baseline[keyword].flatMap { $0 } ?? 201
             let endPos = candidate?.position ?? 201

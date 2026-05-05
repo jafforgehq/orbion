@@ -773,6 +773,36 @@ final class UserSettings {
     }
 }
 
+// MARK: - Weekly plan eligibility
+
+struct WeeklyPlanEligibility {
+    let canGenerate: Bool
+    /// Human-readable list of what's missing. Empty when canGenerate == true.
+    let missing: [String]
+
+    var reason: String {
+        if missing.isEmpty { return "Ready to generate." }
+        return "Need: " + missing.joined(separator: ", ") + "."
+    }
+}
+
+extension TrackedApp {
+    /// Single source of truth for whether a weekly plan can be generated for
+    /// this app. Used by both the WeeklyPlan tab's eligibility text and the
+    /// Overview tab's quick-action button (so the button doesn't post a
+    /// notification that nothing can act on).
+    var weeklyPlanEligibility: WeeklyPlanEligibility {
+        let activeKeywords = trackedKeywords.filter { $0.status == .active }.count
+        let activeCompetitors = competitors.filter { $0.status == .active }.count
+        let rankingDays = Set(rankings.map { Calendar.current.startOfDay(for: $0.checkedAt) }).count
+        var missing: [String] = []
+        if activeKeywords < 3 { missing.append("at least 3 active keywords (have \(activeKeywords))") }
+        if rankingDays < 2 { missing.append("2 days of rank data (have \(rankingDays))") }
+        if activeCompetitors < 3 { missing.append("3 competitors (have \(activeCompetitors))") }
+        return WeeklyPlanEligibility(canGenerate: missing.isEmpty, missing: missing)
+    }
+}
+
 // MARK: - PendingMetadataChange (Prove loop)
 
 /// A metadata candidate the user copied from the Rewriter sheet. We capture
@@ -781,7 +811,7 @@ final class UserSettings {
 ///
 /// Adoption detection auto-runs only for fields iTunes Lookup actually returns
 /// (title via trackName, description). Subtitle and keywords-field rewrites
-/// require the user to mark them shipped manually — Apple doesn't expose those.
+/// require the user to mark them shipped manually - Apple doesn't expose those.
 @Model
 final class PendingMetadataChange {
     @Attribute(.unique) var id: UUID
@@ -816,7 +846,7 @@ final class PendingMetadataChange {
     }
 
     /// Whether this field is auto-detectable from iTunes data. False for
-    /// subtitle and keywords — those need a manual "Mark as shipped" tap.
+    /// subtitle and keywords - those need a manual "Mark as shipped" tap.
     var fieldIsAutoDetectable: Bool { field.isAutoDetectable }
 
     init(
@@ -870,7 +900,7 @@ enum MetadataChangeField: String, Codable, CaseIterable, Sendable {
 
 /// Encoded into `PendingMetadataChange.outcomeJSON`. Computed by OutcomeScorer
 /// once a change has been adopted for ≥7 days. Verdict is based on average
-/// delta across `targetKeywords` — negative delta = improved rank.
+/// delta across `targetKeywords` - negative delta = improved rank.
 struct OutcomeReport: Codable, Sendable {
     enum Verdict: String, Codable, Sendable { case worked, inconclusive, regressed }
 
@@ -889,7 +919,7 @@ struct OutcomeReport: Codable, Sendable {
     /// Verdict picked from the latest available window (28 if available, else
     /// 14, else 7). Threshold: ≤ -3 → worked, ≥ +3 → regressed, else inconclusive.
     let verdict: Verdict
-    /// Best single keyword/delta pair across the latest window — for the "Best:
+    /// Best single keyword/delta pair across the latest window - for the "Best:
     /// 'foo' +6" line in the wins ledger.
     let bestKeyword: String?
     let bestDelta: Int?

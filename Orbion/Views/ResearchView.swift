@@ -68,10 +68,10 @@ struct ResearchView: View {
         } else if let result {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Verdict header + stats sit at top — fast read of the
-                    // hard truth ("Brutal — 338k avg ratings").
+                    // Verdict header + stats sit at top - fast read of the
+                    // hard truth ("Brutal - 338k avg ratings").
                     ResearchResultView(result: result, layout: .topOnly)
-                    // The action card is the primary focus on this page —
+                    // The action card is the primary focus on this page -
                     // strong tint, high-contrast text, lives directly under
                     // the verdict so users see "what to do" before they
                     // scroll into the SERP list.
@@ -171,7 +171,7 @@ struct ResearchView: View {
         do {
             insight = try await ResearchInsighter.generate(for: analysis)
         } catch {
-            // Silent failure — the deterministic Research output is still useful on its own.
+            // Silent failure - the deterministic Research output is still useful on its own.
             insight = nil
         }
     }
@@ -181,7 +181,7 @@ struct ResearchView: View {
     private func trackInsightVariant(_ variant: ResearchInsight.Variant, country: String) -> Bool {
         let appsDescriptor = FetchDescriptor<TrackedApp>(sortBy: [SortDescriptor(\.createdAt)])
         guard let app = (try? context.fetch(appsDescriptor))?.first else {
-            errorMessage = "Add an app first — research variants get added as tracked keywords on your tracked app."
+            errorMessage = "Add an app first - research variants get added as tracked keywords on your tracked app."
             return false
         }
         if app.trackedKeywords.contains(where: { $0.keyword == variant.keyword && $0.country == country && $0.status != .deleted }) {
@@ -381,7 +381,7 @@ private struct CrossMarketResultView: View {
                 Text("\"\(keyword)\" across \(results.count) markets")
                     .font(.title2.weight(.semibold))
                 if let easiest = results.first, let hardest = results.last, easiest.verdict != hardest.verdict {
-                    Text("Easiest market: \(Countries.flag(for: easiest.country)) \(Countries.name(for: easiest.country)) (\(easiest.verdict.displayName.lowercased())) — Hardest: \(Countries.flag(for: hardest.country)) \(Countries.name(for: hardest.country)) (\(hardest.verdict.displayName.lowercased())).")
+                    Text("Easiest market: \(Countries.flag(for: easiest.country)) \(Countries.name(for: easiest.country)) (\(easiest.verdict.displayName.lowercased())) - Hardest: \(Countries.flag(for: hardest.country)) \(Countries.name(for: hardest.country)) (\(hardest.verdict.displayName.lowercased())).")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -553,7 +553,7 @@ struct ResearchResultView: View {
     private func percent(_ v: Double) -> String { "\(Int((v * 100).rounded()))%" }
 
     private func formatCount(_ v: Double?) -> String {
-        guard let v else { return "—" }
+        guard let v else { return "-" }
         if v >= 1_000_000 { return String(format: "%.1fM", v / 1_000_000) }
         if v >= 1_000 { return String(format: "%.1fk", v / 1_000) }
         return "\(Int(v.rounded()))"

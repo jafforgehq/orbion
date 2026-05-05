@@ -34,6 +34,7 @@ struct WeeklyPlanTab: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(generating || !canGenerate)
+                .help(canGenerate ? "Generate a weekly ASO plan" : eligibilityReason)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
@@ -65,6 +66,7 @@ struct WeeklyPlanTab: View {
                         .buttonStyle(.borderedProminent)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .alert("Couldn't generate", isPresented: Binding(get: { errorMessage != nil }, set: { _ in errorMessage = nil })) {
@@ -77,24 +79,8 @@ struct WeeklyPlanTab: View {
         }
     }
 
-    private var canGenerate: Bool {
-        let activeKeywords = app.trackedKeywords.filter { $0.status == .active }.count
-        let activeCompetitors = app.competitors.filter { $0.status == .active }.count
-        let rankingDays = Set(app.rankings.map { Calendar.current.startOfDay(for: $0.checkedAt) }).count
-        return activeKeywords >= 3 && rankingDays >= 2 && activeCompetitors >= 3
-    }
-
-    private var eligibilityReason: String {
-        let activeKeywords = app.trackedKeywords.filter { $0.status == .active }.count
-        let activeCompetitors = app.competitors.filter { $0.status == .active }.count
-        let rankingDays = Set(app.rankings.map { Calendar.current.startOfDay(for: $0.checkedAt) }).count
-        var missing: [String] = []
-        if activeKeywords < 3 { missing.append("at least 3 active keywords (have \(activeKeywords))") }
-        if rankingDays < 2 { missing.append("2 days of rank data (have \(rankingDays))") }
-        if activeCompetitors < 3 { missing.append("3 competitors (have \(activeCompetitors))") }
-        if missing.isEmpty { return "Ready to generate." }
-        return "Need: \(missing.joined(separator: ", "))."
-    }
+    private var canGenerate: Bool { app.weeklyPlanEligibility.canGenerate }
+    private var eligibilityReason: String { app.weeklyPlanEligibility.reason }
 
     @ViewBuilder
     private func actionableSection(for plan: WeeklyPlanOutput) -> some View {

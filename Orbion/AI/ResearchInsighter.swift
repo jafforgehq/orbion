@@ -8,7 +8,7 @@
 //    – A 2–3 sentence positioning angle (what the top 10 isn't covering)
 //
 //  Designed to make the Research view actionable instead of stopping at
-//  "Brutal — pick a long-tail variant".
+//  "Brutal - pick a long-tail variant".
 //
 
 import Foundation
@@ -68,7 +68,7 @@ enum ResearchInsighter {
         lines.append("")
         lines.append("Keyword: \"\(analysis.keyword)\"")
         lines.append("Country: \(analysis.country.uppercased())")
-        lines.append("Verdict: \(analysis.verdict.displayName) — \(analysis.verdictReason)")
+        lines.append("Verdict: \(analysis.verdict.displayName) - \(analysis.verdictReason)")
         lines.append("Difficulty: \(Int((analysis.scores.difficulty * 100).rounded()))%")
         lines.append("Competitor weakness: \(Int((analysis.scores.competitorWeakness * 100).rounded()))%")
         if let avg = analysis.stats.top10AvgRatingCount {
@@ -78,8 +78,8 @@ enum ResearchInsighter {
         lines.append("")
         lines.append("Top 25 SERP (rank | name | developer | rating count | exact title match):")
         for row in analysis.top {
-            let rating = row.ratingCount.map { "\($0)" } ?? "—"
-            lines.append("#\(row.rank) | \(row.name) | \(row.developer ?? "—") | \(rating) | \(row.titleMatchesKeyword ? "yes" : "no")")
+            let rating = row.ratingCount.map { "\($0)" } ?? "-"
+            lines.append("#\(row.rank) | \(row.name) | \(row.developer ?? "-") | \(rating) | \(row.titleMatchesKeyword ? "yes" : "no")")
         }
         lines.append("")
         lines.append("Tasks:")

@@ -93,7 +93,7 @@ enum MetadataRewriter {
         lines.append("Task: produce 3–5 candidate strings for the App Store '\(field.displayName)' field.")
         lines.append("Hard character limit: \(field.charLimit) characters. Candidates that exceed will be discarded.")
         lines.append("")
-        lines.append("Target keywords (include at least 2 per candidate, naturally — no stuffing):")
+        lines.append("Target keywords (include at least 2 per candidate, naturally - no stuffing):")
         for kw in targets { lines.append("- \(kw)") }
         if let current = currentText, !current.isEmpty {
             lines.append("")

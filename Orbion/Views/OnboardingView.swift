@@ -53,7 +53,7 @@ struct OnboardingView: View {
                 .font(.title3)
                 .foregroundStyle(.primary)
                 .frame(maxWidth: 460)
-            Text("On-device ASO for indie devs — research markets before you build, rewrite metadata after you ship, and watch which rewrites actually move your ranks.")
+            Text("On-device ASO for indie devs - research markets before you build, rewrite metadata after you ship, and watch which rewrites actually move your ranks.")
                 .multilineTextAlignment(.center)
                 .font(.callout)
                 .foregroundStyle(.secondary)

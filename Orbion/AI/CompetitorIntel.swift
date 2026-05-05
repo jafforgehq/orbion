@@ -78,7 +78,7 @@ enum CompetitorIntel {
             if !topOverlaps.isEmpty {
                 lines.append("They share these keywords with the user (latest competitor rank):")
                 for o in topOverlaps {
-                    let kw = o.trackedKeyword?.keyword ?? "—"
+                    let kw = o.trackedKeyword?.keyword ?? "-"
                     lines.append("- \(kw) at #\(o.latestPosition)")
                 }
             }
@@ -86,8 +86,8 @@ enum CompetitorIntel {
 
         lines.append("")
         lines.append("Tasks:")
-        lines.append("strengths: 3 concrete things this competitor does well — reference their actual subtitle/title/keywords. Skip platitudes.")
-        lines.append("weaknesses: 3 specific gaps — keywords they don't target, angles they miss, weak metadata. Each should be a foothold the user could exploit.")
+        lines.append("strengths: 3 concrete things this competitor does well - reference their actual subtitle/title/keywords. Skip platitudes.")
+        lines.append("weaknesses: 3 specific gaps - keywords they don't target, angles they miss, weak metadata. Each should be a foothold the user could exploit.")
         return lines.joined(separator: "\n")
     }
 }

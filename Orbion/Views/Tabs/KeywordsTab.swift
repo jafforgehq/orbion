@@ -51,14 +51,14 @@ struct KeywordsTab: View {
             if newKeywordCountry.isEmpty { newKeywordCountry = app.country }
         }
         .task(id: gapInputsKey) {
-            // Recompute gaps only when underlying data shape changes — same
+            // Recompute gaps only when underlying data shape changes - same
             // pattern the old GapAnalysisTab used.
             gapCandidates = KeywordGapAnalyzer.analyze(app: app)
         }
     }
 
 
-    /// Stable key for the gap analyzer — recompute only when the inputs
+    /// Stable key for the gap analyzer - recompute only when the inputs
     /// actually change (mirrors the old GapAnalysisTab `.task(id:)` pattern).
     private var gapInputsKey: String {
         "\(app.id)|\(app.competitors.count)|\(app.trackedKeywords.count)|\(app.metadataSnapshots.count)"
@@ -354,9 +354,9 @@ struct KeywordsTab: View {
 
     private func latestRankText(for kw: TrackedKeyword) -> String {
         let sorted = kw.rankings.sorted { $0.checkedAt > $1.checkedAt }
-        guard let latest = sorted.first else { return "—" }
+        guard let latest = sorted.first else { return "-" }
         if let pos = latest.position { return "#\(pos)" }
-        return "—"
+        return "-"
     }
 
     private func lastCheckedText(for kw: TrackedKeyword) -> String {
@@ -376,7 +376,7 @@ struct KeywordsTab: View {
             return (provider, s)
         }
         if samples.isEmpty {
-            Text("—").foregroundStyle(.tertiary)
+            Text("-").foregroundStyle(.tertiary)
         } else {
             HStack(spacing: 4) {
                 ForEach(Array(samples.enumerated()), id: \.offset) { _, item in
@@ -430,7 +430,7 @@ struct KeywordsTab: View {
                     .background((isPositive ? Color.green : Color.red), in: Capsule())
             }
         } else {
-            Text("—").foregroundStyle(.tertiary)
+            Text("-").foregroundStyle(.tertiary)
         }
     }
 

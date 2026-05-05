@@ -1,10 +1,10 @@
-# Orbion — macOS App v1 Specification
+# Orbion - macOS App v1 Specification
 
 **Status:** Specification for build. Source-of-truth for the macOS-native rebuild of the existing Next.js ASO web app.
 
-**Audience:** Implementer (you). Opinionated and decision-complete — every "should we…?" is already answered. Where I made a judgment call, the reasoning is inline.
+**Audience:** Implementer (you). Opinionated and decision-complete - every "should we…?" is already answered. Where I made a judgment call, the reasoning is inline.
 
-**Reference:** The existing Next.js implementation in `/Users/jaff/storepilot/src/` is a working prototype. Treat it as a behavioral spec — the data model, scoring math, prompts, and UI flows are validated and translate directly. Do not maintain the web app in parallel.
+**Reference:** The existing Next.js implementation in `/Users/jaff/storepilot/src/` is a working prototype. Treat it as a behavioral spec - the data model, scoring math, prompts, and UI flows are validated and translate directly. Do not maintain the web app in parallel.
 
 **Scope difference vs the StorePilot universal spec:** Orbion is **macOS-only** in v1. iPad/iPhone targets are explicitly out of scope; CloudKit sync is retained for multi-Mac users on the same Apple ID and to keep the door open for a future iOS companion.
 
@@ -16,7 +16,7 @@
 **Orbion** (App Store name; can be revised before submission).
 
 ### One-line Positioning
-> A native macOS app that tells indie iOS developers what to change in their App Store listing this week — backed by daily rank tracking, AI-grounded plans, review mining, and Apple Search Ads keyword data.
+> A native macOS app that tells indie iOS developers what to change in their App Store listing this week - backed by daily rank tracking, AI-grounded plans, review mining, and Apple Search Ads keyword data.
 
 ### Product Category
 ASO (App Store Optimization) intelligence + recommendation tool, native macOS, on-device-AI-first.
@@ -39,7 +39,7 @@ ASO (App Store Optimization) intelligence + recommendation tool, native macOS, o
 | **ASO experiment tracker with confidence scoring** | Astro has nothing here. The product feature indie devs are most desperate for. |
 | **Review theme clustering** | Foundation Models on-device clusters competitor reviews into pain points and feature requests. Astro shows the reviews; we tell you what they mean. |
 | **Open-source, no data harvesting** | Trust narrative for the indie community; legitimate marketing channel. |
-| **Pricing under Astro** | $7.99/mo or $79/year — visibly cheaper without screaming "lite version." |
+| **Pricing under Astro** | $7.99/mo or $79/year - visibly cheaper without screaming "lite version." |
 
 ---
 
@@ -72,7 +72,7 @@ ASO (App Store Optimization) intelligence + recommendation tool, native macOS, o
 ## 3. Architecture & Stack
 
 ### Runtime
-- **macOS SwiftUI app** — single Xcode project, single deployment target (`macos`).
+- **macOS SwiftUI app** - single Xcode project, single deployment target (`macos`).
 - **macOS 15.1+ minimum** (Apple Intelligence floor).
 - **Swift 6** with strict concurrency.
 - **Apple Silicon required** for Foundation Models; Intel Macs fall back to the optional Anthropic path.
@@ -88,11 +88,11 @@ ASO (App Store Optimization) intelligence + recommendation tool, native macOS, o
 - **On open**: a "warm read" of recent ranks (single iTunes call per app) so the user always sees fresh data when they launch the app.
 
 ### External Data
-- **iTunes Lookup API** (`itunes.apple.com/lookup`) — app metadata. No auth.
-- **iTunes Search API** (`itunes.apple.com/search`) — SERP data, daily rank checks. No auth.
-- **iTunes Customer Reviews RSS** (`itunes.apple.com/{cc}/rss/customerreviews/...`) — review fetching. No auth.
-- **Apple Search Ads API** (`api.searchads.apple.com/api/v5/...`) — keyword popularity. OAuth + JWT (ES256). Per-user setup.
-- **DeepL Pro API** (`api.deepl.com`) — listing localization. Per-user API key. Optional, only for users who enable it.
+- **iTunes Lookup API** (`itunes.apple.com/lookup`) - app metadata. No auth.
+- **iTunes Search API** (`itunes.apple.com/search`) - SERP data, daily rank checks. No auth.
+- **iTunes Customer Reviews RSS** (`itunes.apple.com/{cc}/rss/customerreviews/...`) - review fetching. No auth.
+- **Apple Search Ads API** (`api.searchads.apple.com/api/v5/...`) - keyword popularity. OAuth + JWT (ES256). Per-user setup.
+- **DeepL Pro API** (`api.deepl.com`) - listing localization. Per-user API key. Optional, only for users who enable it.
 
 ### AI
 - **Foundation Models** (`FoundationModels` framework, on-device). Default for all AI tasks: keyword suggestions, weekly plan, review clustering.
@@ -105,7 +105,7 @@ ASO (App Store Optimization) intelligence + recommendation tool, native macOS, o
 - **Mac App Store** (single SKU).
 - **Apple Developer Program** ($99/year, already in place).
 - **App Store Small Business Program** (15% revenue cut up to $1M/year).
-- No TestFlight web link — distribution exclusively via App Store.
+- No TestFlight web link - distribution exclusively via App Store.
 - Bundle ID placeholder: `com.fedja.orbion` (finalize before App Store Connect registration).
 
 ---
@@ -182,7 +182,7 @@ final class KeywordRanking {
 }
 ```
 
-### 4.4 KeywordPopularity (NEW — Apple Search Ads)
+### 4.4 KeywordPopularity (NEW - Apple Search Ads)
 ```swift
 @Model
 final class KeywordPopularity {
@@ -311,7 +311,7 @@ final class Review {
 }
 ```
 
-### 4.9 ReviewTheme (NEW — output of Foundation Models clustering)
+### 4.9 ReviewTheme (NEW - output of Foundation Models clustering)
 ```swift
 @Model
 final class ReviewTheme {
@@ -417,7 +417,7 @@ final class UserSettings {
 ### 5.1 Add an App
 **Flow:** User pastes an App Store URL or ID → `parseAppStoreInput()` extracts the ID + country → `iTunesLookupClient.lookup(id:country:)` returns metadata → row inserted → background job dispatched (`importApp`).
 
-**Source of truth:** `/Users/jaff/storepilot/src/lib/itunes/parse-url.ts` and `lookup.ts` — port directly to Swift.
+**Source of truth:** `/Users/jaff/storepilot/src/lib/itunes/parse-url.ts` and `lookup.ts` - port directly to Swift.
 
 **UX notes:**
 - Single text field accepting any of: URL, `id123456789`, raw numeric `123456789`
@@ -427,7 +427,7 @@ final class UserSettings {
 
 ### 5.2 Daily Rank Tracking
 **Flow:** For every active TrackedKeyword (across all apps), once per day:
-1. One `iTunesSearchClient.search(term:country:limit:200)` call per unique `(keyword, country)` pair (fan-out — multiple apps tracking the same keyword share one call).
+1. One `iTunesSearchClient.search(term:country:limit:200)` call per unique `(keyword, country)` pair (fan-out - multiple apps tracking the same keyword share one call).
 2. Store `SerpSnapshot` + `SerpResult` rows.
 3. For each app sharing the keyword, compute `findAppRank(results, app.appStoreId)` and write a `KeywordRanking` row.
 4. Update `CompetitorKeywordOverlap` for the top 50 SERP results.
@@ -478,24 +478,24 @@ score =
 
 **Mac UX:**
 - Dedicated sidebar item with its own window scene
-- Searchable history: every research session is saved (`KeywordResearchSnapshot` model — add this if not already in §4)
+- Searchable history: every research session is saved (`KeywordResearchSnapshot` model - add this if not already in §4)
 - "Save to watchlist" → puts the keyword into a "candidates" list separate from tracked-keywords-on-an-app
 - "Promote to tracked" once user wants daily monitoring on it for one of their apps
 - Multi-window support: open a research window per app via `WindowGroup(for: TrackedApp.ID.self)`
 
-### 5.7 Apple Search Ads — Keyword Popularity
+### 5.7 Apple Search Ads - Keyword Popularity
 This is the **single most important feature for parity with Astro**. Without it, every keyword research result lacks the "is anyone searching for this?" answer.
 
 **What it provides:**
 - A 0–100 popularity score per `(keyword, country)`
-- Bid range (low / high) — secondary signal of commercial intent
+- Bid range (low / high) - secondary signal of commercial intent
 - Apple's own keyword recommendations for a given app
 
 **Authentication flow (one-time per user):**
 1. User signs into Apple Search Ads at `searchads.apple.com` with their Apple ID (free, no spend required)
 2. User generates an API client in Account Settings → API: this gives them an Org ID, a Client ID, a Team ID, and a downloadable `.p8` private key
 3. User pastes Org ID, Client ID, Team ID into our Settings → Search Ads pane and selects the `.p8` file via `NSOpenPanel`
-4. We store the `.p8` content in **Keychain** (not SwiftData — never sync private keys via CloudKit). Use `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` so it never leaves this Mac.
+4. We store the `.p8` content in **Keychain** (not SwiftData - never sync private keys via CloudKit). Use `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` so it never leaves this Mac.
 5. We sign an ES256 JWT assertion and exchange it for an OAuth Bearer token at `https://appleid.apple.com/auth/oauth2/token`
 6. Token cache: 1 hour, refresh on 401
 
@@ -526,9 +526,9 @@ struct SearchAdsJWT {
 ```
 
 **Endpoints we use:**
-- `POST /api/v5/search-ads/keywords/popularity` — returns popularity scores for given keywords
-- `POST /api/v5/search-ads/keywords/recommendation` — Apple's own related-keyword suggestions
-- `GET /api/v5/search-ads/acls` — used during onboarding to verify credentials and list Org IDs
+- `POST /api/v5/search-ads/keywords/popularity` - returns popularity scores for given keywords
+- `POST /api/v5/search-ads/keywords/recommendation` - Apple's own related-keyword suggestions
+- `GET /api/v5/search-ads/acls` - used during onboarding to verify credentials and list Org IDs
 
 **Caching policy:** popularity is updated daily by Apple. We refresh per-keyword every 7 days to stay generous on rate limits. Manual refresh button on each keyword detail view.
 
@@ -574,7 +574,7 @@ https://itunes.apple.com/{cc}/rss/customerreviews/page={n}/id={appStoreId}/sortb
 
 **Trigger:** Manually from the Weekly Plan tab. Auto-trigger every Monday at 09:00 local if `notificationsEnabled` is true.
 
-**Eligibility:** Same as web — ≥3 active keywords, ≥2 days of rank data, ≥3 active competitors. Show a friendly "Need more data" state otherwise.
+**Eligibility:** Same as web - ≥3 active keywords, ≥2 days of rank data, ≥3 active competitors. Show a friendly "Need more data" state otherwise.
 
 **Foundation Models prompt strategy:** the existing prompt aggregates ~5–10k tokens of input. Foundation Models' context window is ~4k tokens. We must compress:
 - Pre-summarize rank changes per keyword as a single line: `"keyword=X country=us position=12 (Δ -4 over 7d, Δ -8 over 30d)"`
@@ -588,9 +588,9 @@ https://itunes.apple.com/{cc}/rss/customerreviews/page={n}/id={appStoreId}/sortb
 struct WeeklyPlan {
     @Guide(description: "2–3 sentence executive summary, plain language")
     let executiveSummary: String
-    @Guide(description: "What's working — bullet list of recent wins")
+    @Guide(description: "What's working - bullet list of recent wins")
     let wins: [String]
-    @Guide(description: "What declined — bullet list of recent rank/metadata losses")
+    @Guide(description: "What declined - bullet list of recent rank/metadata losses")
     let losses: [String]
     @Guide(description: "Notable competitor moves")
     let competitorObservations: [String]
@@ -654,7 +654,7 @@ let response = try await session.respond(
 - Timeline view: vertical list of all experiments, color-coded by label
 
 ### 5.11 DeepL Localization Helper
-**Goal:** Translate the user's English title, subtitle, description, keyword field, promo text, and "what's new" into N target languages via DeepL — preserving keyword density.
+**Goal:** Translate the user's English title, subtitle, description, keyword field, promo text, and "what's new" into N target languages via DeepL - preserving keyword density.
 
 **Setup:** User pastes their DeepL Pro API key in Settings (we don't host their key). Free DeepL API works too (500k chars/month limit).
 
@@ -663,7 +663,7 @@ let response = try await session.respond(
 2. Selects target locales (multi-pick: DE, FR, JP, ES, BR, IT, KR, etc.)
 3. App calls DeepL `/v2/translate` per field per locale
 4. Result is shown as a side-by-side table: English on left, each locale to the right
-5. Each cell is editable — user fine-tunes
+5. Each cell is editable - user fine-tunes
 6. "Copy localization for {locale}" button copies the full localized listing as a single text block formatted for App Store Connect
 
 **Feature gate:** Pro tier only.
@@ -703,24 +703,24 @@ This is a single-user app per Apple ID. No login. CloudKit handles identity. The
 3. App works offline-only without iCloud, but user only ever sees their own data
 
 ### 6.2 First-Run Onboarding
-1. **Welcome screen** — one paragraph, "Track your App Store rankings, mine reviews, and get a weekly plan that actually says something."
-2. **Country picker** — sets `UserSettings.primaryCountry`
-3. **Add your first app** — paste URL or ID; this creates the first `TrackedApp` row and seeds 5 AI-suggested keywords (paused)
-4. **Review the keywords** — user activates the ones they want, can add more
-5. **Optional: connect Apple Search Ads** — link to Settings, dismissable
-6. **Done** — land on the dashboard
+1. **Welcome screen** - one paragraph, "Track your App Store rankings, mine reviews, and get a weekly plan that actually says something."
+2. **Country picker** - sets `UserSettings.primaryCountry`
+3. **Add your first app** - paste URL or ID; this creates the first `TrackedApp` row and seeds 5 AI-suggested keywords (paused)
+4. **Review the keywords** - user activates the ones they want, can add more
+5. **Optional: connect Apple Search Ads** - link to Settings, dismissable
+6. **Done** - land on the dashboard
 
 Onboarding total time target: **2 minutes**.
 
 ### 6.3 Settings Tabs
 Implement using SwiftUI `Settings { TabView { ... } }` so it lives in the standard `Cmd-,` window:
-- **General** — primary country, notifications toggles, theme (system / light / dark)
-- **AI** — provider preference (Foundation Models default, Anthropic optional with API key field)
-- **Apple Search Ads** — connection status, credentials management, `.p8` upload
-- **DeepL** — API key field (Pro only)
-- **Subscription** — current plan, manage in App Store
-- **Data** — export all data as JSON (`NSSavePanel`), delete all data
-- **Sync** — CloudKit status, last sync time, manual flush
+- **General** - primary country, notifications toggles, theme (system / light / dark)
+- **AI** - provider preference (Foundation Models default, Anthropic optional with API key field)
+- **Apple Search Ads** - connection status, credentials management, `.p8` upload
+- **DeepL** - API key field (Pro only)
+- **Subscription** - current plan, manage in App Store
+- **Data** - export all data as JSON (`NSSavePanel`), delete all data
+- **Sync** - CloudKit status, last sync time, manual flush
 
 ---
 
@@ -761,7 +761,7 @@ Install via `launchctl bootstrap gui/$UID`. Re-install on app update if version 
 
 > **Sandboxing caveat:** Mac App Store apps run sandboxed and cannot freely write to `~/Library/LaunchAgents`. Two options:
 >
-> 1. **Use `SMAppService`** (macOS 13+) — register the helper as a daemon/agent through the Service Management framework. This is the App Store-compatible path.
+> 1. **Use `SMAppService`** (macOS 13+) - register the helper as a daemon/agent through the Service Management framework. This is the App Store-compatible path.
 > 2. Ship outside the App Store with a Developer ID notarized build if launchd plist install proves too restrictive.
 >
 > Default to option 1 unless distribution-channel decision changes.
@@ -783,7 +783,7 @@ On app launch, for the currently-visible app's tracked keywords, fire one rank c
 
 ---
 
-## 8. AI — Prompts & Tool Definitions
+## 8. AI - Prompts & Tool Definitions
 
 ### 8.1 Keyword Suggestions (port from `src/lib/ai/keyword-suggestions.ts`)
 **Trigger:** After app import, and on demand from the Keywords tab.
@@ -804,14 +804,14 @@ Return 12–20 suggestions across category, use_case, feature, branded, and comp
 `@Generable` output: `KeywordSuggestions { suggestions: [KeywordSuggestion] }`.
 
 ### 8.2 Weekly Plan
-See §5.9. Pre-summarize all input data into compact lines before sending to Foundation Models. The full prompt template is in `/Users/jaff/storepilot/src/lib/ai/weekly-plan.ts` — adapt by tightening the input section.
+See §5.9. Pre-summarize all input data into compact lines before sending to Foundation Models. The full prompt template is in `/Users/jaff/storepilot/src/lib/ai/weekly-plan.ts` - adapt by tightening the input section.
 
 ### 8.3 Review Theme Clustering (NEW)
 **Trigger:** On review tab open if there are >20 reviews with no current theming, or after a sync if there are >20 new reviews since the last clustering run.
 
 **Foundation Models prompt:**
 ```
-You are an analyst clustering App Store reviews into themes. Given a batch of reviews, identify the recurring themes mentioned across multiple reviews. A theme is a specific, actionable observation — not a vague summary.
+You are an analyst clustering App Store reviews into themes. Given a batch of reviews, identify the recurring themes mentioned across multiple reviews. A theme is a specific, actionable observation - not a vague summary.
 
 Input reviews (rating, title, body):
 {for each review: "★{rating} | {title} | {body[:200]}"}
@@ -848,7 +848,7 @@ struct ReviewThemeOutput {
 
 ---
 
-## 9. UI — Views & Navigation
+## 9. UI - Views & Navigation
 
 ### 9.1 Navigation Pattern
 
@@ -892,17 +892,17 @@ struct ReviewThemeOutput {
 - "Suggested by Apple Search Ads" panel (powered by `recommendation` endpoint), one-click "Track this"
 
 ### 9.5 Keyword Detail (drill-down)
-- Trend chart (Charts framework) — last 30/90/180 days toggle
+- Trend chart (Charts framework) - last 30/90/180 days toggle
 - Top 10 SERP at last check, with each app's rank trajectory shown as a sparkline
 - Apple Search Ads popularity history (line chart)
-- "Compare with another keyword" picker — overlays a second line on the trend
+- "Compare with another keyword" picker - overlays a second line on the trend
 
 ### 9.6 Competitors tab
 - Sortable `Table` of competitors with: icon, name, score, top10Count, top50Count, last seen, recent metadata change indicator
 - Selecting → competitor detail: shared keywords table, rank deltas, metadata diff timeline, review themes (Pro), "Mark as ignored" action
 
 ### 9.7 Reviews tab
-- Theme chips at top — click to filter
+- Theme chips at top - click to filter
 - Sentiment summary (last 30 days): rating distribution histogram
 - Reviews list, sortable by date / rating / theme
 - Each review: rating, title, body, country flag, version, author, date
@@ -928,7 +928,7 @@ struct ReviewThemeOutput {
 ### 9.11 Research tab (the `/research` mode)
 - Search input + country picker
 - Recent searches list below
-- Result view: verdict, stat cards, top 10 SERP table — same content as the web `/research` page
+- Result view: verdict, stat cards, top 10 SERP table - same content as the web `/research` page
 - Results saved as `KeywordResearchSnapshot` rows; user can name and pin them
 - "Track in {app}" button on each keyword → adds to that app's tracked keywords
 
@@ -951,10 +951,10 @@ User can toggle each in Settings.
 
 ### 9.14 macOS-Native Touches
 - **Menu bar commands** beyond defaults: File → New App, View → Toggle Sidebar / Inspector, Sync → Sync Now (`Cmd-R`), Sync → Generate Weekly Plan (`Cmd-Shift-W`)
-- **Touch Bar** (deprecated but still present on some Macs): "Sync now", "Add keyword", "Generate plan" buttons when a relevant view is focused — skip if it adds non-trivial code
-- **Dock badge** — count of unread weekly plans / 1-star reviews not yet acknowledged
-- **Spotlight** via Core Spotlight — index tracked apps and keywords so `Cmd-Space → "things 3 ranks"` opens the right view via `NSUserActivity`
-- **Drag-and-drop** — drag an App Store URL from Safari onto the Orbion dock icon to add an app
+- **Touch Bar** (deprecated but still present on some Macs): "Sync now", "Add keyword", "Generate plan" buttons when a relevant view is focused - skip if it adds non-trivial code
+- **Dock badge** - count of unread weekly plans / 1-star reviews not yet acknowledged
+- **Spotlight** via Core Spotlight - index tracked apps and keywords so `Cmd-Space → "things 3 ranks"` opens the right view via `NSUserActivity`
+- **Drag-and-drop** - drag an App Store URL from Safari onto the Orbion dock icon to add an app
 
 ---
 
@@ -970,7 +970,7 @@ User can toggle each in Settings.
 - Apple Search Ads popularity for tracked keywords
 - Multi-Mac sync
 
-**Pro** — $7.99/month or $79/year
+**Pro** - $7.99/month or $79/year
 - Unlimited apps + keywords
 - Unlimited rank history
 - Unlimited competitors
@@ -990,7 +990,7 @@ User can toggle each in Settings.
 ### 10.3 Billing UI
 - Settings → Subscription → shows current plan, renewal date, "Manage Subscription" link to Apple
 - Soft paywall on Pro features: click a Pro feature → sheet explaining the feature → "Start free trial" CTA
-- No hard paywall on launch — let users try the app for as long as they want before hitting limits
+- No hard paywall on launch - let users try the app for as long as they want before hitting limits
 
 ---
 
@@ -1024,7 +1024,7 @@ User can toggle each in Settings.
 ### 11.4 App Privacy
 - Data Not Collected: we don't transmit anything to our servers (we have none)
 - Data Used to Track You: none
-- Data Linked to You: app-listing data the user opts into (tracked keywords, settings) — synced via CloudKit, never seen by us
+- Data Linked to You: app-listing data the user opts into (tracked keywords, settings) - synced via CloudKit, never seen by us
 
 ### 11.5 Review Notes for Apple
 Include a short note explaining:
@@ -1037,43 +1037,43 @@ Include a short note explaining:
 
 ## 12. Build Phases
 
-### Phase 0 — Project setup (2 days)
+### Phase 0 - Project setup (2 days)
 - Configure existing Orbion Xcode project for macOS 15.1+ minimum
 - Add SwiftData container with CloudKit sync (`ModelConfiguration(cloudKitDatabase: .private(...))`)
 - Configure StoreKit 2 with the two product IDs
 - Add `SyncRunner` CLI target sharing the SwiftData container via App Group
 - App Store Connect: register the app, reserve the SKU, set up subscriptions
 
-### Phase 1 — Core data + iTunes integration (4 days)
+### Phase 1 - Core data + iTunes integration (4 days)
 - Port all SwiftData models from §4
 - Implement `iTunesLookupClient`, `iTunesSearchClient`, `iTunesReviewsClient`
 - Port `parseAppStoreInput` and `findAppRank` to Swift (direct ports of `/Users/jaff/storepilot/src/lib/itunes/*.ts`)
 - Add app flow + onboarding screens 1–4
 
-### Phase 2 — Rank tracking (4 days)
+### Phase 2 - Rank tracking (4 days)
 - `SyncCoordinator.runDailyRefresh()`
 - LaunchAgent (or `SMAppService`) install + `SyncRunner` integration
 - Manual "Sync now" + on-open warm read
 - Keyword list view + add/pause/delete
 
-### Phase 3 — Trend charts & competitors (4 days)
+### Phase 3 - Trend charts & competitors (4 days)
 - SwiftUI Charts integration for keyword detail
 - SERP snapshot writing + competitor discovery (port `runManualRankCheck` from `src/inngest/dispatch.ts`)
 - Competitor list + detail views
 
-### Phase 4 — Research mode (3 days)
+### Phase 4 - Research mode (3 days)
 - Port `analyzeKeywordSerp` to Swift (direct port of `src/lib/scoring/keyword-research.ts`)
 - Research view + multi-window support
 - `KeywordResearchSnapshot` storage + recent searches
 
-### Phase 5 — Reviews + theme clustering (5 days)
+### Phase 5 - Reviews + theme clustering (5 days)
 - iTunes RSS client
 - Review storage + 60-country sweep
 - Foundation Models clustering pipeline (§8.3)
 - Reviews tab + theme chip UI
 - 1-star user notification
 
-### Phase 6 — Apple Search Ads integration (10 days)
+### Phase 6 - Apple Search Ads integration (10 days)
 - ES256 JWT signing in CryptoKit
 - OAuth client + token cache (Keychain)
 - Onboarding sheet (5 screens with screenshots)
@@ -1081,34 +1081,34 @@ Include a short note explaining:
 - "Suggested by Apple Search Ads" panel
 - Popularity column in keywords list
 
-### Phase 7 — Metadata snapshots + diffs (3 days)
+### Phase 7 - Metadata snapshots + diffs (3 days)
 - `contentHash` normalization (port `src/lib/diff/metadata.ts`)
 - Snapshot writing + diff calc
 - Metadata tab UI (side-by-side diff)
 - User notification on competitor change
 
-### Phase 8 — AI weekly plan (5 days)
+### Phase 8 - AI weekly plan (5 days)
 - Foundation Models prompt + `@Generable` types (§5.9)
 - Pre-summarization layer that compresses input to fit context
 - Weekly plan tab UI (markdown rendering, sections, "Create experiment" CTA)
 - Anthropic fallback path
 
-### Phase 9 — Experiments tracker (3 days)
+### Phase 9 - Experiments tracker (3 days)
 - New experiment form
 - Confidence calc (port `src/lib/scoring/experiment-confidence.ts`)
 - Experiments tab UI
 
-### Phase 10 — Localization (3 days)
+### Phase 10 - Localization (3 days)
 - DeepL API client
 - Settings → DeepL pane (paste key)
 - Localization tab UI per app
 
-### Phase 11 — Subscription gating (3 days)
+### Phase 11 - Subscription gating (3 days)
 - StoreKit 2 receipt validation
 - Feature gate enforcement throughout the app
 - Subscription pane in Settings + soft paywall sheets
 
-### Phase 12 — Polish + App Store submission (5 days)
+### Phase 12 - Polish + App Store submission (5 days)
 - Screenshots
 - App Privacy responses
 - Review notes
@@ -1128,7 +1128,7 @@ The app is shippable when all of the following are true on macOS 15.1+ (Apple Si
 3. **A keyword research search returns results in <2 seconds** including the verdict and all four stat cards, with real iTunes data.
 4. **Apple Search Ads onboarding completes in <3 minutes** for a user who has never set up Search Ads before.
 5. **A weekly plan generates in <30 seconds on M-series Mac** using Foundation Models, returning a non-empty `WeeklyPlan` with at least 3 keyword opportunities and one recommended metadata test.
-6. **Review theme clustering produces sensible themes** for an app with 100+ reviews — manually inspected by the developer for each test app.
+6. **Review theme clustering produces sensible themes** for an app with 100+ reviews - manually inspected by the developer for each test app.
 7. **CloudKit sync round-trips** a `TrackedApp` row from Mac → Mac (same Apple ID) in <30 seconds.
 8. **Subscription gates correctly enforce** Free vs Pro limits with a clear soft paywall.
 9. **No data leaves the device** except to: `itunes.apple.com`, `api.searchads.apple.com`, `appleid.apple.com`, `api.deepl.com` (only if user opted in), and Anthropic (only if user provided a key + opted in).
@@ -1138,12 +1138,12 @@ The app is shippable when all of the following are true on macOS 15.1+ (Apple Si
 
 ## 14. Open Questions to Resolve Before Phase 0
 
-- **Final app name + bundle ID** — `com.fedja.orbion`? Or new namespace under a registered org?
-- **Domain for support / marketing** — register `orbion.app` or similar?
-- **Open source the whole thing, or just the algorithms (scoring, parsers)?** Recommend MIT-licensed publication of the entire app *except* the App Store Connect API client (if/when added later) — establishes trust, kills the "they're scraping my data" objection, becomes a content channel.
+- **Final app name + bundle ID** - `com.fedja.orbion`? Or new namespace under a registered org?
+- **Domain for support / marketing** - register `orbion.app` or similar?
+- **Open source the whole thing, or just the algorithms (scoring, parsers)?** Recommend MIT-licensed publication of the entire app *except* the App Store Connect API client (if/when added later) - establishes trust, kills the "they're scraping my data" objection, becomes a content channel.
 - **Anthropic API support in v1 or later?** Recommend later. Foundation Models first; layer in Anthropic only if early users beg for richer plans on older Macs.
-- **Distribution channel** — Mac App Store only (sandboxed, `SMAppService`-based scheduling) vs. Developer ID notarized direct download (full launchd freedom)? Recommend App Store first; revisit if `SMAppService` blocks something material.
-- **Pricing experiment plan** — start at $7.99/mo or aggressively at $4.99/mo for first 100 users? Recommend $7.99 from day one. Cheap signals lite, and discounting later is easier than raising.
+- **Distribution channel** - Mac App Store only (sandboxed, `SMAppService`-based scheduling) vs. Developer ID notarized direct download (full launchd freedom)? Recommend App Store first; revisit if `SMAppService` blocks something material.
+- **Pricing experiment plan** - start at $7.99/mo or aggressively at $4.99/mo for first 100 users? Recommend $7.99 from day one. Cheap signals lite, and discounting later is easier than raising.
 - **iOS companion later?** The data model and CloudKit setup leave the door open; revisit after Mac v1 ships and we have signal.
 
 ---
@@ -1154,8 +1154,8 @@ The Next.js prototype in `/Users/jaff/storepilot/src/` should be **archived afte
 
 - Keep the web app running locally for reference (`npm run dev:local` from `/Users/jaff/storepilot/`)
 - Use it to validate behavior parity: when Swift produces different output than TypeScript, the TypeScript is the spec until proven wrong
-- The Drizzle schema (`src/db/schema.ts`) is the canonical data model — update both if anything changes during the rebuild
-- The AI prompts in `src/lib/ai/*` are the canonical prompts — only modify when adapting for Foundation Models' context limit (per §5.9)
+- The Drizzle schema (`src/db/schema.ts`) is the canonical data model - update both if anything changes during the rebuild
+- The AI prompts in `src/lib/ai/*` are the canonical prompts - only modify when adapting for Foundation Models' context limit (per §5.9)
 
 After Orbion v1 ships:
 - Tag the Next.js codebase as `archive/v0-web` in git
@@ -1164,7 +1164,7 @@ After Orbion v1 ships:
 
 ---
 
-## 16. Reference — Files to Port from Web
+## 16. Reference - Files to Port from Web
 
 A reading list for the Swift port. Each line: source file → Swift target inside Orbion.
 
@@ -1189,7 +1189,7 @@ A reading list for the Swift port. Each line: source file → Swift target insid
 | `src/inngest/functions/metadata-snapshot-daily.ts` | `Orbion/Sync/MetadataSnapshotJob.swift` |
 | `src/lib/plan-limits/quotas.ts` | `Orbion/Subscription/PlanLimits.swift` |
 
-The components in `src/components/` and pages in `src/app/` do **not** port directly — SwiftUI is a different paradigm. Use them as behavioral specs.
+The components in `src/components/` and pages in `src/app/` do **not** port directly - SwiftUI is a different paradigm. Use them as behavioral specs.
 
 ---
 
@@ -1199,6 +1199,6 @@ This document is an opinionated, decision-complete spec. Treat deviations from i
 
 Orbion can succeed if you stay narrow, ship the AI plan with quality, and price honestly. Orbion fails if you try to match every Astro feature without finding the differentiation moats described in §1. Your moats are: (a) AI plan quality, (b) experiment tracker, (c) review theme clustering, (d) on-device AI cost advantage, (e) Mac-native polish that beats Astro's UX bar.
 
-Build phase by phase. Don't skip Phase 6 (Apple Search Ads) — it's the unavoidable parity step.
+Build phase by phase. Don't skip Phase 6 (Apple Search Ads) - it's the unavoidable parity step.
 
 Good luck. Ship it.

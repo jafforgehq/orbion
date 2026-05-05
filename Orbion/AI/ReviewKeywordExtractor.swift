@@ -4,7 +4,7 @@
 //
 //  Pulls keyword candidates out of how users actually describe an app's
 //  features, problems, and use cases in their reviews. Often diverges from
-//  the developer's marketing vocabulary — and surfaces real search intent.
+//  the developer's marketing vocabulary - and surfaces real search intent.
 //
 
 import Foundation
@@ -72,7 +72,7 @@ enum ReviewKeywordExtractor {
         lines.append("Extract keyword candidates from these App Store reviews of \(app.name).")
         if let genre = app.primaryGenre { lines.append("App category: \(genre).") }
         lines.append("")
-        lines.append("Goal: surface phrases users themselves use when describing what the app does, what they like, what frustrates them, and how they discovered it. These are real search-intent signals — often different from how the developer describes the app.")
+        lines.append("Goal: surface phrases users themselves use when describing what the app does, what they like, what frustrates them, and how they discovered it. These are real search-intent signals - often different from how the developer describes the app.")
         lines.append("")
         lines.append("Rules:")
         lines.append("- 8–15 keywords, lowercase, 1–4 words each.")

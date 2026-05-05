@@ -65,6 +65,7 @@ struct ReviewsTab: View {
                 ContentUnavailableView("No reviews yet",
                                        systemImage: "text.bubble",
                                        description: Text("Reviews appear after the daily sync pulls them from the public iTunes RSS feed."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(reviews) { review in
                     ReviewRow(review: review, app: app)
@@ -248,7 +249,7 @@ private struct DraftedReplyView: View {
                     .foregroundStyle(.secondary)
                     .font(.caption.monospacedDigit())
             }
-            Text("Generated on-device. Edit before posting in App Store Connect — Apple doesn't allow third-party APIs to post replies.")
+            Text("Generated on-device. Edit before posting in App Store Connect - Apple doesn't allow third-party APIs to post replies.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             TextEditor(text: $text)

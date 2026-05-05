@@ -244,7 +244,7 @@ private struct CandidateRow: View {
 
     /// Existing tracked rewrites for this app + field whose candidate text is a
     /// near-match for this candidate. Used to surface "you already shipped this
-    /// — here's what happened" instead of letting the user copy it again blind.
+    /// - here's what happened" instead of letting the user copy it again blind.
     private var trackingBadge: TrackingBadgeInfo? {
         let normalized = candidate.text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let priorChange = app.pendingChanges
@@ -270,7 +270,7 @@ private struct CandidateRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "clock.badge.questionmark")
                     .foregroundStyle(.orange)
-                Text("Copied \(copiedAt.formatted(.relative(presentation: .named))) — waiting for it to ship")
+                Text("Copied \(copiedAt.formatted(.relative(presentation: .named))) - waiting for it to ship")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -286,7 +286,7 @@ private struct CandidateRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.seal")
                     .foregroundStyle(.tint)
-                Text("Adopted \(adoptedAt.formatted(.relative(presentation: .named))) — outcome scoring kicks in at day 7")
+                Text("Adopted \(adoptedAt.formatted(.relative(presentation: .named))) - outcome scoring kicks in at day 7")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -322,12 +322,12 @@ private struct CandidateRow: View {
         if outcome.verdict == .worked, let kw = outcome.bestKeyword, let delta = outcome.bestDelta {
             // delta is end - baseline; negative delta = improved rank.
             let positions = abs(delta)
-            return "Adopted \(days)d ago — best win: '\(kw)' \(delta < 0 ? "+" : "−")\(positions) position\(positions == 1 ? "" : "s")"
+            return "Adopted \(days)d ago - best win: '\(kw)' \(delta < 0 ? "+" : "−")\(positions) position\(positions == 1 ? "" : "s")"
         }
         if outcome.verdict == .regressed {
-            return "Adopted \(days)d ago — ranks regressed on average. Consider reverting."
+            return "Adopted \(days)d ago - ranks regressed on average. Consider reverting."
         }
-        return "Adopted \(days)d ago — outcome inconclusive so far"
+        return "Adopted \(days)d ago - outcome inconclusive so far"
     }
 
     private func decodeOutcome(_ data: Data?) -> OutcomeReport? {
@@ -342,7 +342,7 @@ private struct CandidateRow: View {
 
         // Persist a PendingMetadataChange so OutcomeScorer can attribute future
         // rank movement back to this rewrite. We always write a row even when
-        // an identical prior copy exists — duplicate copies are rare in
+        // an identical prior copy exists - duplicate copies are rare in
         // practice and the dedupe logic in trackingBadge handles display.
         guard let persistedField = MetadataChangeField(rawValue: field.rawValue) else { return }
         let baseline = OutcomeScorer.captureBaseline(targetKeywords: targetKeywords, app: app)

@@ -69,7 +69,7 @@ private struct AISettingsTab: View {
                     .font(.callout)
                 Text("• Apple Intelligence enabled in System Settings")
                     .font(.callout)
-                Text("On unsupported Macs, AI features fall back to deterministic heuristics — Orbion stays fully usable.")
+                Text("On unsupported Macs, AI features fall back to deterministic heuristics - Orbion stays fully usable.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -130,7 +130,7 @@ private struct DataSettingsTab: View {
         deleteAllFetched(Competitor.self)
         deleteAllFetched(TrackedKeyword.self)
         deleteAllFetched(TrackedApp.self)
-        // UserSettings is the singleton — keep it.
+        // UserSettings is the singleton - keep it.
         try? context.save()
     }
 
