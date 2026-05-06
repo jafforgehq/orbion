@@ -71,6 +71,26 @@ func adoption_matches_shortCandidateNoMatch() {
     ))
 }
 
+@Test("matches uses middle-slice fallback for long edited descriptions")
+func adoption_matches_longDescriptionMiddleSlice() {
+    // Mimics a description rewrite where the user kept the body but rewrote
+    // the opening paragraph. Half-prefix would miss this, middle slice wins.
+    let candidate = String(repeating: "alpha ", count: 5) +
+        "this distinctive middle-of-description phrase appears here " +
+        String(repeating: "beta ", count: 30)
+    let live = "Totally different opening paragraph. " +
+        "this distinctive middle-of-description phrase appears here " +
+        "and the rest of the body continues onward."
+    #expect(AdoptionDetector.matches(candidate: candidate, in: live))
+}
+
+@Test("long candidate with no overlap still returns false")
+func adoption_matches_longCandidateNoOverlap() {
+    let candidate = String(repeating: "completely unique phrasing here ", count: 8)
+    let live = String(repeating: "wholly different content body ", count: 8)
+    #expect(!AdoptionDetector.matches(candidate: candidate, in: live))
+}
+
 // MARK: - OutcomeScorer.verdict thresholds
 
 @Test("verdict declares worked when avg delta is at or below -3")

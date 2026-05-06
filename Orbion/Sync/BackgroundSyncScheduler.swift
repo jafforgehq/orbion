@@ -2,7 +2,7 @@
 //  BackgroundSyncScheduler.swift
 //  Orbion
 //
-//  macOS App Sandbox–compatible scheduling. Uses SMAppService (macOS 13+) so
+//  macOS App Sandbox-compatible scheduling. Uses SMAppService (macOS 13+) so
 //  the daily refresh runs even when Orbion is not open. The scheduled agent
 //  launches a helper bundled inside the app; until that helper target is
 //  added, this file just registers a placeholder service definition.

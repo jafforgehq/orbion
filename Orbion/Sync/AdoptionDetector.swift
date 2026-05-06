@@ -42,12 +42,22 @@ enum AdoptionDetector {
         let notificationsOn = UserSettingsRepository.current(in: context).notificationsEnabled
         let nudgeCutoff = Date().addingTimeInterval(-Double(nudgeAfterDays) * 86_400)
 
-        for change in pending {
-            guard let app = change.app else { continue }
-
-            if change.fieldIsAutoDetectable {
-                // Use the most recent snapshot - the metadata sweep just
-                // inserted a new one if the live metadata changed.
+        // Auto-detectable group (title, description) - if multiple candidates
+        // for the same (app, field) all substring-match the same live text we
+        // can only attribute the adoption to one of them. Pick the most
+        // recently copied. Otherwise outcome scoring would multi-count and
+        // outcome notifications would fire repeatedly for one shipped change.
+        let autoDetectable = pending.filter { $0.fieldIsAutoDetectable }
+        let groups = Dictionary(grouping: autoDetectable) { change -> String in
+            "\(change.app?.id.uuidString ?? "no-app")|\(change.fieldRaw)"
+        }
+        for (_, group) in groups {
+            // Most recent first - that's the candidate the user most likely
+            // shipped if they iterated through several drafts.
+            let sorted = group.sorted { $0.copiedAt > $1.copiedAt }
+            var alreadyAttributed = false
+            for change in sorted {
+                guard !alreadyAttributed, let app = change.app else { continue }
                 let snapshots = app.metadataSnapshots.sorted { $0.fetchedAt > $1.fetchedAt }
                 guard let latest = snapshots.first else { continue }
                 let liveText: String?
@@ -59,23 +69,29 @@ enum AdoptionDetector {
                 guard let liveText, !liveText.isEmpty else { continue }
                 if matches(candidate: change.candidateText, in: liveText) {
                     change.adoptedAt = .now
+                    alreadyAttributed = true
                     log.info("Detected adoption of \(change.fieldRaw, privacy: .public) for app \(app.name, privacy: .public)")
                 }
-            } else if notificationsOn,
-                      change.nudgedAt == nil,
-                      change.copiedAt < nudgeCutoff
-            {
-                // Non-auto-detectable + still pending after >7 days + we
-                // haven't already nudged → ask the user if they shipped it.
-                let days = Int(Date().timeIntervalSince(change.copiedAt) / 86_400)
-                await NotificationManager.shared.notifyPendingNudge(
-                    appName: app.name,
-                    fieldName: change.field.displayName.lowercased(),
-                    daysSinceCopy: days,
-                    changeID: change.id
-                )
-                change.nudgedAt = .now
             }
+        }
+
+        // Non-auto-detectable group (subtitle, keywords) - never auto-mark,
+        // but nudge once after 7 days to ask the user to mark as shipped.
+        let nonDetectable = pending.filter { !$0.fieldIsAutoDetectable }
+        for change in nonDetectable {
+            guard let app = change.app,
+                  notificationsOn,
+                  change.nudgedAt == nil,
+                  change.copiedAt < nudgeCutoff
+            else { continue }
+            let days = Int(Date().timeIntervalSince(change.copiedAt) / 86_400)
+            await NotificationManager.shared.notifyPendingNudge(
+                appName: app.name,
+                fieldName: change.field.displayName.lowercased(),
+                daysSinceCopy: days,
+                changeID: change.id
+            )
+            change.nudgedAt = .now
         }
         try? context.save()
     }
@@ -91,9 +107,10 @@ enum AdoptionDetector {
     }
 
     /// Substring match with light normalization. The Rewriter sheet copies the
-    /// exact candidate text and most users paste verbatim; if they edit, an
-    /// 80% substring match is still reliable for a one-line title or a 4000-char
-    /// description (we look for any 30-char run of the candidate inside live).
+    /// exact candidate text and most users paste verbatim; if they edit, the
+    /// half-prefix fallback covers single-line fields (title) and the middle
+    /// slice fallback covers long fields (description) where the user might
+    /// have tweaked the opening lines and pasted the rest.
     /// Internal so the test target can exercise edge cases.
     static func matches(candidate: String, in live: String) -> Bool {
         let normCandidate = normalize(candidate)
@@ -105,7 +122,25 @@ enum AdoptionDetector {
         // contiguously, count it. Guards against trailing punctuation edits.
         let half = max(20, normCandidate.count / 2)
         let prefix = String(normCandidate.prefix(half))
-        return normLive.contains(prefix)
+        if normLive.contains(prefix) { return true }
+        // For long candidates (descriptions can be up to 4000 chars), check
+        // three slices at 25/50/75% of the candidate length. Catches edits
+        // anywhere outside the kept body without requiring the user to keep
+        // the exact midpoint untouched.
+        if normCandidate.count > 100 {
+            let sliceLen = 60
+            for fraction in [0.25, 0.5, 0.75] {
+                let center = Int(Double(normCandidate.count) * fraction)
+                let lower = max(0, center - sliceLen / 2)
+                let upper = min(normCandidate.count, lower + sliceLen)
+                guard upper - lower >= 30 else { continue }
+                let startIdx = normCandidate.index(normCandidate.startIndex, offsetBy: lower)
+                let endIdx = normCandidate.index(normCandidate.startIndex, offsetBy: upper)
+                let slice = String(normCandidate[startIdx..<endIdx])
+                if normLive.contains(slice) { return true }
+            }
+        }
+        return false
     }
 
     static func normalize(_ s: String) -> String {

@@ -59,7 +59,7 @@ The PROVE loop is what no other indie ASO tool does. Astro (tryastro.app, the cl
 - `AI/KeywordSuggester.swift` - FM-first; falls back to heuristic.
 - `AI/ReviewClusterer.swift` - FM clustering, keyword-bucket fallback.
 - `AI/ReviewReplyDrafter.swift` - drafts a single reply per review.
-- `AI/MetadataRewriter.swift` - generates 3–5 candidate strings for title / subtitle / keywords / description.
+- `AI/MetadataRewriter.swift` - generates 3-5 candidate strings for title / subtitle / keywords / description.
 - `AI/ReviewKeywordExtractor.swift` - pulls user-vocabulary keywords from recent reviews.
 - `AI/WeeklyPlanGenerator.swift` - heuristic plan as deterministic source of truth, FM enrichment.
 - `AI/ASORationaler.swift` - FM rationale + structured "What to fix next" steps anchored to ASOScorer breakdown. The single "what to do next" prescription (FirstAppHinter and SignalNarrator were removed because they overlapped without adding structure).
@@ -83,7 +83,7 @@ The PROVE loop is what no other indie ASO tool does. Astro (tryastro.app, the cl
 - `Views/CompetitorDetailView.swift` - stats, shared keywords, recent metadata changes, ignore/restore.
 - `Views/Tabs/ReviewsTab.swift` - theme chips, reviews list with star ratings + country flags + **Draft reply** + ReviewActionPicker per-review action.
 - `Views/Tabs/WeeklyPlanTab.swift` - eligibility check, structured "Recommended test" card with **Copy proposed text** button + markdown rendering.
-- `Views/MetadataRewriterSheet.swift` - pick field + 1–5 target keywords → 3–5 FM candidates with char counts. **Tracking badge** on previously-copied candidates: shows adoption status, outcome verdict, best-keyword delta, and a **Mark as shipped** button for subtitle/keywords (which iTunes Lookup doesn't expose).
+- `Views/MetadataRewriterSheet.swift` - pick field + 1-5 target keywords → 3-5 FM candidates with char counts. **Tracking badge** on previously-copied candidates: shows adoption status, outcome verdict, best-keyword delta, and a **Mark as shipped** button for subtitle/keywords (which iTunes Lookup doesn't expose).
 
 ## 5. Project setup
 
@@ -97,7 +97,7 @@ The PROVE loop is what no other indie ASO tool does. Astro (tryastro.app, the cl
 
 The wedge that makes Orbion uncategorizable next to Astro and other ASO trackers:
 
-1. **User generates candidates** in `MetadataRewriterSheet` for a given field (title/subtitle/keywords/description) with 1–5 target keywords.
+1. **User generates candidates** in `MetadataRewriterSheet` for a given field (title/subtitle/keywords/description) with 1-5 target keywords.
 2. **User clicks Copy** on a candidate → `PendingMetadataChange` row inserted with the candidate text, target keywords, and a JSON snapshot of current ranks (the baseline) for those keywords.
 3. **On every sync's metadata sweep**, `AdoptionDetector` compares the latest `AppMetadataSnapshot` against unadopted pending rows ≤14 days old. For title and description fields (which iTunes Lookup returns), substring match → `adoptedAt = now`. For subtitle/keywords (which Apple doesn't expose publicly), the user clicks **Mark as shipped** in the Rewriter sheet's tracking badge.
 4. **`OutcomeScorer` runs after every rank sweep**, computes per-target-keyword rank deltas at 7/14/28-day windows post-adoption, picks a verdict (worked / inconclusive / regressed) with a ±3-position threshold, persists as `outcomeJSON`.

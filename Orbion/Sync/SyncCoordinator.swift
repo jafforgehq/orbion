@@ -86,7 +86,7 @@ final class SyncCoordinator {
         context.insert(snapshot)
 
         // Seed keyword suggestions using the deterministic heuristic. FM
-        // suggestion is async + can take 5–10s when Apple Intelligence is
+        // suggestion is async + can take 5-10s when Apple Intelligence is
         // active - blocks the AddApp dialog. The heuristic produces a solid
         // baseline instantly; users can add more via the FM-powered
         // "Suggested from reviews" panel after the first sync.

@@ -90,7 +90,7 @@ enum MetadataRewriter {
         lines.append("App: \(app.name)\(app.primaryGenre.map { " · \($0)" } ?? "")")
         lines.append("Country/locale: \(app.country.uppercased())")
         lines.append("")
-        lines.append("Task: produce 3–5 candidate strings for the App Store '\(field.displayName)' field.")
+        lines.append("Task: produce 3-5 candidate strings for the App Store '\(field.displayName)' field.")
         lines.append("Hard character limit: \(field.charLimit) characters. Candidates that exceed will be discarded.")
         lines.append("")
         lines.append("Target keywords (include at least 2 per candidate, naturally - no stuffing):")

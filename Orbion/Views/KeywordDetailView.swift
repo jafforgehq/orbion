@@ -66,7 +66,7 @@ struct KeywordDetailView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("Demand").font(.headline)
-                Text("SERP-derived signal scored 0–100")
+                Text("SERP-derived signal scored 0-100")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

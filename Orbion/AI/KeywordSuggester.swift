@@ -84,11 +84,11 @@ enum KeywordSuggester {
             lines.append(description)
         }
         lines.append("")
-        lines.append("Generate 12–20 lowercase keyword candidates a user would type into App Store search. Mix intents: category, use_case, feature, branded, competitor. Avoid generic adjectives ('amazing', 'great'). Keep each keyword 1–4 words. Score relevance 0..1 where 1.0 = exact-match brand/category and 0.3 = long-tail.")
+        lines.append("Generate 12-20 lowercase keyword candidates a user would type into App Store search. Mix intents: category, use_case, feature, branded, competitor. Avoid generic adjectives ('amazing', 'great'). Keep each keyword 1-4 words. Score relevance 0..1 where 1.0 = exact-match brand/category and 0.3 = long-tail.")
         return lines.joined(separator: "\n")
     }
 
-    /// Returns 6–12 seed suggestions derived from the app's metadata. Inserted as
+    /// Returns 6-12 seed suggestions derived from the app's metadata. Inserted as
     /// paused keywords so the user can review and activate.
     static func suggest(forApp app: TrackedApp) -> [KeywordSuggestion] {
         var out: [KeywordSuggestion] = []

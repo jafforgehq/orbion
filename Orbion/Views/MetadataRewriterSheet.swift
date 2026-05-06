@@ -2,7 +2,7 @@
 //  MetadataRewriterSheet.swift
 //  Orbion
 //
-//  Sheet that asks Foundation Models for 3–5 candidate strings for a given
+//  Sheet that asks Foundation Models for 3-5 candidate strings for a given
 //  metadata field (title, subtitle, keywords, or description). Candidates can
 //  be copied to clipboard or pre-filled into a new ASOExperiment.
 //
@@ -73,7 +73,7 @@ struct MetadataRewriterSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Target keywords (pick 1–5)").font(.caption).foregroundStyle(.secondary)
+                Text("Target keywords (pick 1-5)").font(.caption).foregroundStyle(.secondary)
                 if activeKeywords.isEmpty {
                     Text("No active keywords yet. Activate or add keywords on the Keywords tab first.")
                         .font(.callout)
@@ -114,7 +114,7 @@ struct MetadataRewriterSheet: View {
                     systemImage: "text.bubble",
                     description: Text(activeKeywords.isEmpty
                         ? "Add or activate keywords first."
-                        : "Pick 1–5 target keywords above and tap Generate.")
+                        : "Pick 1-5 target keywords above and tap Generate.")
                 )
                 .frame(maxHeight: .infinity)
             } else {
@@ -340,11 +340,21 @@ private struct CandidateRow: View {
         NSPasteboard.general.setString(candidate.text, forType: .string)
         copied = true
 
-        // Persist a PendingMetadataChange so OutcomeScorer can attribute future
-        // rank movement back to this rewrite. We always write a row even when
-        // an identical prior copy exists - duplicate copies are rare in
-        // practice and the dedupe logic in trackingBadge handles display.
         guard let persistedField = MetadataChangeField(rawValue: field.rawValue) else { return }
+
+        // Dedupe: if there's already an unadopted PendingMetadataChange with
+        // the same (field, normalized text) for this app, do not create a
+        // duplicate. Repeat-Copy is common (paste somewhere, come back, copy
+        // again) and would otherwise inflate adoption counts and trigger
+        // duplicate outcome notifications when the change ships.
+        let normalized = candidate.text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let alreadyPending = app.pendingChanges.contains { existing in
+            existing.adoptedAt == nil &&
+            existing.fieldRaw == persistedField.rawValue &&
+            existing.candidateText.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) == normalized
+        }
+        if alreadyPending { return }
+
         let baseline = OutcomeScorer.captureBaseline(targetKeywords: targetKeywords, app: app)
         let change = PendingMetadataChange(
             field: persistedField,

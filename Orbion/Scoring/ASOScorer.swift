@@ -2,7 +2,7 @@
 //  ASOScorer.swift
 //  Orbion
 //
-//  Composite 0–100 health metric for a tracked app's ASO. Pure deterministic
+//  Composite 0-100 health metric for a tracked app's ASO. Pure deterministic
 //  function over the data Orbion already collects - no API calls. Used by
 //  OverviewTab as a single number plus a per-category breakdown.
 //
@@ -19,7 +19,7 @@ struct ASOScoreSection: Sendable, Identifiable {
 }
 
 struct ASOScoreResult: Sendable {
-    let overall: Int            // 0–100
+    let overall: Int            // 0-100
     let sections: [ASOScoreSection]
     let lowestSection: ASOScoreSection?
 }
@@ -137,7 +137,7 @@ enum ASOScorer {
         else if ratingCount >= 100 { volumeScore = 0.5 }
         else if ratingCount >= 10 { volumeScore = 0.25 }
         else { volumeScore = 0.0 }
-        // Quality scoring: 4.5+ = full credit, 4.0–4.5 = 0.7, etc.
+        // Quality scoring: 4.5+ = full credit, 4.0-4.5 = 0.7, etc.
         let qualityScore: Double
         if avg >= 4.5 { qualityScore = 1.0 }
         else if avg >= 4.0 { qualityScore = 0.7 }
@@ -168,7 +168,7 @@ enum ASOScorer {
         let earned = Int((ratio * Double(weights.localization)).rounded())
         let detail: String
         if count <= 1 {
-            detail = "Tracking only \(count) market - adding 2–3 more catches international demand cheaply."
+            detail = "Tracking only \(count) market - adding 2-3 more catches international demand cheaply."
         } else {
             detail = "Tracking \(count) market\(count == 1 ? "" : "s")."
         }

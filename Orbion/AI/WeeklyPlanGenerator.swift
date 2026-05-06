@@ -339,7 +339,7 @@ final class WeeklyPlanGenerator {
             bits.append("\(app.name) had \(wins) win\(wins == 1 ? "" : "s") and \(losses) loss\(losses == 1 ? "" : "es") this week.")
         }
         if opportunities > 0 {
-            bits.append("\(opportunities) keyword\(opportunities == 1 ? "" : "s") sit in the 11–60 sweet spot - the most realistic targets to push into the top 10.")
+            bits.append("\(opportunities) keyword\(opportunities == 1 ? "" : "s") sit in the 11-60 sweet spot - the most realistic targets to push into the top 10.")
         }
         if themesCount > 0 {
             bits.append("Review themes are clustered (\(themesCount)) and show up in the actions below.")

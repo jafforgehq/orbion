@@ -240,7 +240,7 @@ final class FoundationModelsClient {
 @available(macOS 26, *)
 @Generable
 struct FMWeeklyPlan: Sendable {
-    @Guide(description: "2–3 sentence executive summary, plain language. No marketing fluff.")
+    @Guide(description: "2-3 sentence executive summary, plain language. No marketing fluff.")
     let executiveSummary: String
 
     @Guide(description: "Up to 4 bullet items: keywords or signals that improved this week. Empty if no clear wins.")
@@ -306,14 +306,14 @@ enum FMConfidence: String, Sendable {
 @available(macOS 26, *)
 @Generable
 struct FMReviewClustering: Sendable {
-    @Guide(description: "3–7 distinct themes mentioned across the input reviews. Skip themes mentioned in fewer than 3 reviews unless they describe crashes or data loss.")
+    @Guide(description: "3-7 distinct themes mentioned across the input reviews. Skip themes mentioned in fewer than 3 reviews unless they describe crashes or data loss.")
     let themes: [FMReviewTheme]
 }
 
 @available(macOS 26, *)
 @Generable
 struct FMReviewTheme: Sendable {
-    @Guide(description: "2–4 word lowercase descriptive label, e.g. \"slow loading\", \"missing dark mode\".")
+    @Guide(description: "2-4 word lowercase descriptive label, e.g. \"slow loading\", \"missing dark mode\".")
     let label: String
 
     @Guide(description: "complaint, praise, or feature_request.")
@@ -335,7 +335,7 @@ enum FMSentiment: String, Sendable {
 @available(macOS 26, *)
 @Generable
 struct FMKeywordSuggestions: Sendable {
-    @Guide(description: "12–20 seed keyword suggestions for the app, mixing category, use_case, feature, branded, and competitor intents.")
+    @Guide(description: "12-20 seed keyword suggestions for the app, mixing category, use_case, feature, branded, and competitor intents.")
     let suggestions: [FMKeywordSuggestion]
 }
 
@@ -349,7 +349,7 @@ struct FMReviewReply: Sendable {
 @available(macOS 26, *)
 @Generable
 struct FMMetadataRewrite: Sendable {
-    @Guide(description: "3–5 candidate strings for the requested field, ranked best-first. Each must obey the field's character limit (subtitle 30, title 30, keywords 100, description 4000). Each must include at least 2 of the target keywords naturally. No keyword stuffing.")
+    @Guide(description: "3-5 candidate strings for the requested field, ranked best-first. Each must obey the field's character limit (subtitle 30, title 30, keywords 100, description 4000). Each must include at least 2 of the target keywords naturally. No keyword stuffing.")
     let candidates: [FMMetadataCandidate]
 }
 
@@ -367,7 +367,7 @@ struct FMMetadataCandidate: Sendable {
 @available(macOS 26, *)
 @Generable
 struct FMReviewKeywords: Sendable {
-    @Guide(description: "8–15 keyword phrases pulled from how users describe the app's features, problems, and use cases. Lowercase, 1–4 words each. Avoid generic adjectives ('amazing'). Skip the app's brand name.")
+    @Guide(description: "8-15 keyword phrases pulled from how users describe the app's features, problems, and use cases. Lowercase, 1-4 words each. Avoid generic adjectives ('amazing'). Skip the app's brand name.")
     let keywords: [FMReviewKeyword]
 }
 
@@ -385,17 +385,17 @@ struct FMReviewKeyword: Sendable {
 @available(macOS 26, *)
 @Generable
 struct FMResearchInsights: Sendable {
-    @Guide(description: "5–8 long-tail keyword variants the user could realistically rank for given the SERP. Each keyword 2–5 words, lowercase, distinct from the original. Avoid generic words alone.")
+    @Guide(description: "5-8 long-tail keyword variants the user could realistically rank for given the SERP. Each keyword 2-5 words, lowercase, distinct from the original. Avoid generic words alone.")
     let longTailVariants: [FMLongTailVariant]
 
-    @Guide(description: "2–3 sentences identifying positioning angles the top 10 isn't covering. Concrete and specific (e.g., 'no app targets short 5-min sessions for ADHD users'). Not generic encouragement.")
+    @Guide(description: "2-3 sentences identifying positioning angles the top 10 isn't covering. Concrete and specific (e.g., 'no app targets short 5-min sessions for ADHD users'). Not generic encouragement.")
     let positioningAngle: String
 }
 
 @available(macOS 26, *)
 @Generable
 struct FMLongTailVariant: Sendable {
-    @Guide(description: "The variant keyword as a user would type it into App Store search. Lowercase, 2–5 words.")
+    @Guide(description: "The variant keyword as a user would type it into App Store search. Lowercase, 2-5 words.")
     let keyword: String
     @Guide(description: "One short sentence on why this variant is winnable given the current top 10.")
     let rationale: String
@@ -404,7 +404,7 @@ struct FMLongTailVariant: Sendable {
 @available(macOS 26, *)
 @Generable
 struct FMSignalNarrative: Sendable {
-    @Guide(description: "A 2–3 sentence narrative that summarizes today's most important rank movements like a news brief. Reference specific keywords, ranks, and 7-day context. No generic encouragement.")
+    @Guide(description: "A 2-3 sentence narrative that summarizes today's most important rank movements like a news brief. Reference specific keywords, ranks, and 7-day context. No generic encouragement.")
     let narrative: String
 }
 
@@ -445,7 +445,7 @@ struct FMFirstAppHints: Sendable {
 struct FMFirstAppAction: Sendable {
     @Guide(description: "Short imperative action title, e.g., 'Add `meditation timer` to your subtitle'.")
     let title: String
-    @Guide(description: "1–2 sentence rationale grounded in the data - what changed, what's missing, what's the leverage.")
+    @Guide(description: "1-2 sentence rationale grounded in the data - what changed, what's missing, what's the leverage.")
     let rationale: String
 }
 

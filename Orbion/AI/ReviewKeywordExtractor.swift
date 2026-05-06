@@ -75,7 +75,7 @@ enum ReviewKeywordExtractor {
         lines.append("Goal: surface phrases users themselves use when describing what the app does, what they like, what frustrates them, and how they discovered it. These are real search-intent signals - often different from how the developer describes the app.")
         lines.append("")
         lines.append("Rules:")
-        lines.append("- 8–15 keywords, lowercase, 1–4 words each.")
+        lines.append("- 8-15 keywords, lowercase, 1-4 words each.")
         lines.append("- Skip the brand name '\(app.name)' itself.")
         lines.append("- Skip generic adjectives ('amazing', 'great', 'best').")
         lines.append("- Prefer feature/use-case phrases ('offline downloads', 'sleep tracker', 'commute audio') over generic words.")

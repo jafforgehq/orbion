@@ -22,7 +22,7 @@
 ASO (App Store Optimization) intelligence + recommendation tool, native macOS, on-device-AI-first.
 
 ### Target User
-- Indie iOS developer with 1–10 apps
+- Indie iOS developer with 1-10 apps
 - Bootstrapped, doesn't want to pay $79+/mo for AppTweak
 - Already pays $99/year to Apple, used to subscriptions
 - Comfortable in App Store Connect, wants something that *acts on* the data
@@ -189,7 +189,7 @@ final class KeywordPopularity {
     @Attribute(.unique) var id: UUID
     var keyword: String
     var country: String
-    var popularityScore: Int            // 0–100, from Apple Search Ads
+    var popularityScore: Int            // 0-100, from Apple Search Ads
     var bidLow: Decimal?
     var bidHigh: Decimal?
     var fetchedAt: Date
@@ -237,7 +237,7 @@ final class Competitor {
     var name: String?
     var developerName: String?
     var iconUrl: URL?
-    var competitorScore: Decimal        // 0–1
+    var competitorScore: Decimal        // 0-1
     var status: String                  // "active" | "ignored"
     var primaryGenre: String?
     var ratingCount: Int?
@@ -300,7 +300,7 @@ final class Review {
     var sourceReviewId: String          // the iTunes RSS GUID
     var title: String?
     var body: String
-    var rating: Int                     // 1–5
+    var rating: Int                     // 1-5
     var authorName: String?
     var appVersion: String?
     var submittedAt: Date
@@ -487,7 +487,7 @@ score =
 This is the **single most important feature for parity with Astro**. Without it, every keyword research result lacks the "is anyone searching for this?" answer.
 
 **What it provides:**
-- A 0–100 popularity score per `(keyword, country)`
+- A 0-100 popularity score per `(keyword, country)`
 - Bid range (low / high) - secondary signal of commercial intent
 - Apple's own keyword recommendations for a given app
 
@@ -576,7 +576,7 @@ https://itunes.apple.com/{cc}/rss/customerreviews/page={n}/id={appStoreId}/sortb
 
 **Eligibility:** Same as web - ≥3 active keywords, ≥2 days of rank data, ≥3 active competitors. Show a friendly "Need more data" state otherwise.
 
-**Foundation Models prompt strategy:** the existing prompt aggregates ~5–10k tokens of input. Foundation Models' context window is ~4k tokens. We must compress:
+**Foundation Models prompt strategy:** the existing prompt aggregates ~5-10k tokens of input. Foundation Models' context window is ~4k tokens. We must compress:
 - Pre-summarize rank changes per keyword as a single line: `"keyword=X country=us position=12 (Δ -4 over 7d, Δ -8 over 30d)"`
 - Drop full rawJSON from competitor entries; keep only `name`, `score`, `sharedKeywords` (count, not list), `recentMetadataChange` (one line if any)
 - Drop full review bodies; pass clustered theme labels + counts: `"theme=slow_loading sentiment=complaint count=12 sample='app crashes on launch'"`
@@ -586,7 +586,7 @@ https://itunes.apple.com/{cc}/rss/customerreviews/page={n}/id={appStoreId}/sortb
 ```swift
 @Generable
 struct WeeklyPlan {
-    @Guide(description: "2–3 sentence executive summary, plain language")
+    @Guide(description: "2-3 sentence executive summary, plain language")
     let executiveSummary: String
     @Guide(description: "What's working - bullet list of recent wins")
     let wins: [String]
@@ -798,7 +798,7 @@ CATEGORY: {app.primaryGenre ?? "unknown"}
 DESCRIPTION:
 {app.description?.prefix(800) ?? "(none)"}
 
-Return 12–20 suggestions across category, use_case, feature, branded, and competitor intents. Each must include keyword, intent, relevance (0–1), and a one-sentence reason.
+Return 12-20 suggestions across category, use_case, feature, branded, and competitor intents. Each must include keyword, intent, relevance (0-1), and a one-sentence reason.
 ```
 
 `@Generable` output: `KeywordSuggestions { suggestions: [KeywordSuggestion] }`.
@@ -816,11 +816,11 @@ You are an analyst clustering App Store reviews into themes. Given a batch of re
 Input reviews (rating, title, body):
 {for each review: "★{rating} | {title} | {body[:200]}"}
 
-Return 3–7 themes. Each theme must have:
-- label: 2–4 words, lowercase, descriptive (e.g. "slow loading", "missing dark mode")
+Return 3-7 themes. Each theme must have:
+- label: 2-4 words, lowercase, descriptive (e.g. "slow loading", "missing dark mode")
 - sentiment: "complaint" | "praise" | "feature_request"
 - reviewCount: how many of the input reviews mention this theme
-- sampleQuotes: 1–3 verbatim short quotes from the reviews
+- sampleQuotes: 1-3 verbatim short quotes from the reviews
 
 Skip themes mentioned in fewer than 3 reviews unless they are critical (e.g., crash, data loss).
 ```
@@ -842,7 +842,7 @@ struct ReviewThemeOutput {
 }
 ```
 
-**Batching strategy:** Foundation Models can comfortably handle 30–50 reviews per call. Batch in groups of 30. Merge themes across batches by case-insensitive label match, summing `reviewCount` and unioning `sampleQuotes`.
+**Batching strategy:** Foundation Models can comfortably handle 30-50 reviews per call. Batch in groups of 30. Merge themes across batches by case-insensitive label match, summing `reviewCount` and unioning `sampleQuotes`.
 
 **Cost:** $0. Foundation Models is free per call on-device.
 
@@ -884,7 +884,7 @@ struct ReviewThemeOutput {
   - Country
   - Current rank
   - 7-day Δ (colored pill)
-  - Popularity (Apple Search Ads, 0–100)
+  - Popularity (Apple Search Ads, 0-100)
   - Status (active/paused)
   - Last checked
   - Actions: Check now, Pause/Resume, Delete
@@ -1017,7 +1017,7 @@ User can toggle each in Settings.
 **First description paragraph:** Lead with "Track keyword rankings, mine reviews, and get a weekly plan that actually says something." Counter-position against AppTweak ("for indie devs, not enterprise").
 
 ### 11.3 Screenshots
-- 5–8 Mac screenshots
+- 5-8 Mac screenshots
 - Lead screenshot: the dashboard with real (anonymized) data
 - Other screenshots: keyword research mode, weekly plan, review themes, Apple Search Ads integration, experiment tracker
 
@@ -1048,7 +1048,7 @@ Include a short note explaining:
 - Port all SwiftData models from §4
 - Implement `iTunesLookupClient`, `iTunesSearchClient`, `iTunesReviewsClient`
 - Port `parseAppStoreInput` and `findAppRank` to Swift (direct ports of `/Users/jaff/storepilot/src/lib/itunes/*.ts`)
-- Add app flow + onboarding screens 1–4
+- Add app flow + onboarding screens 1-4
 
 ### Phase 2 - Rank tracking (4 days)
 - `SyncCoordinator.runDailyRefresh()`
@@ -1115,7 +1115,7 @@ Include a short note explaining:
 - Final QA pass
 - Submit
 
-**Total: ~54 days of focused work, or ~10–11 weeks at indie pace.**
+**Total: ~54 days of focused work, or ~10-11 weeks at indie pace.**
 
 ---
 

@@ -4,8 +4,8 @@
 //
 //  After the deterministic Research analyzer produces a verdict + top 25,
 //  Foundation Models reads the same data and writes:
-//    – 5–8 long-tail keyword variants the user could realistically rank for
-//    – A 2–3 sentence positioning angle (what the top 10 isn't covering)
+//    - 5-8 long-tail keyword variants the user could realistically rank for
+//    - A 2-3 sentence positioning angle (what the top 10 isn't covering)
 //
 //  Designed to make the Research view actionable instead of stopping at
 //  "Brutal - pick a long-tail variant".
@@ -83,8 +83,8 @@ enum ResearchInsighter {
         }
         lines.append("")
         lines.append("Tasks:")
-        lines.append("1. positioningAngle (2–3 sentences): identify what the top 10 is NOT doing. Be specific. Reference actual app names. Skip platitudes ('focus on differentiation'). Example tone: 'Top 5 are all sleep-focused. None target short 5-min commute sessions or focus-mode users.'")
-        lines.append("2. longTailVariants (5–8 items): keywords the user could realistically rank for. Each must be 2–5 words, distinct from \"\(analysis.keyword)\", and likely to have a workable SERP given the data. For each, one short rationale referencing the SERP (e.g., 'Top 10 has zero Apple Watch first-party apps').")
+        lines.append("1. positioningAngle (2-3 sentences): identify what the top 10 is NOT doing. Be specific. Reference actual app names. Skip platitudes ('focus on differentiation'). Example tone: 'Top 5 are all sleep-focused. None target short 5-min commute sessions or focus-mode users.'")
+        lines.append("2. longTailVariants (5-8 items): keywords the user could realistically rank for. Each must be 2-5 words, distinct from \"\(analysis.keyword)\", and likely to have a workable SERP given the data. For each, one short rationale referencing the SERP (e.g., 'Top 10 has zero Apple Watch first-party apps').")
         lines.append("")
         lines.append("Avoid: generic advice, vague rationales, variants that just add 'app' or 'free' to the original.")
         return lines.joined(separator: "\n")
