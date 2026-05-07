@@ -169,13 +169,14 @@ struct DashboardView: View {
                         Text(row.summary)
                             .foregroundStyle(row.delta < 0 ? AnyShapeStyle(.green) : AnyShapeStyle(.red))
                             .font(.system(.body, design: .monospaced))
+                            .contentTransition(.numericText())
                     }
                 }
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 12))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var syncCard: some View {
@@ -206,6 +207,7 @@ struct DashboardView: View {
                     Task { await SyncCoordinator.shared.runDailyRefresh(context: context) }
                 } label: {
                     Label("Sync Now", systemImage: "arrow.clockwise")
+                        .symbolEffect(.rotate, options: .repeating, isActive: progress.isRunning)
                 }
                 .keyboardShortcut("r", modifiers: [.command])
                 .disabled(progress.isRunning)
@@ -213,10 +215,12 @@ struct DashboardView: View {
 
             if progress.isRunning {
                 progressBar
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
         .padding(16)
-        .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 12))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .animation(.smooth(duration: 0.2), value: progress.isRunning)
     }
 
     @ViewBuilder
@@ -281,11 +285,13 @@ private struct StatCard: View {
             Label(title, systemImage: systemImage)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .symbolRenderingMode(.hierarchical)
             Text(value)
                 .font(.system(.title, design: .rounded).weight(.semibold))
+                .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 12))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
 }

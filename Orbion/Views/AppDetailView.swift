@@ -49,6 +49,7 @@ struct AppDetailView: View {
             // Pre-PMF users were getting 30+ second silent waits otherwise.
             if progress.isRunning {
                 syncBanner
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
             Picker("Section", selection: $tab) {
@@ -63,6 +64,8 @@ struct AppDetailView: View {
             Divider()
 
             tabContent
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .animation(.smooth(duration: 0.2), value: tab)
         }
         .navigationTitle(app.name)
         .toolbar {
@@ -70,6 +73,7 @@ struct AppDetailView: View {
                 showRewriter = true
             } label: {
                 Label("Rewrite with AI", systemImage: "sparkles")
+                    .symbolEffect(.pulse, options: .repeating, isActive: showRewriter)
             }
             Menu {
                 if let url = app.appStoreUrl {
@@ -92,11 +96,14 @@ struct AppDetailView: View {
         .sheet(isPresented: $showRewriter) {
             MetadataRewriterSheet(app: app, initialField: .subtitle)
         }
+        .animation(.smooth(duration: 0.2), value: progress.isRunning)
     }
 
     private var syncBanner: some View {
         HStack(spacing: 10) {
-            ProgressView().controlSize(.small)
+            Image(systemName: "arrow.clockwise")
+                .symbolEffect(.rotate, options: .repeating, isActive: progress.isRunning)
+                .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(progress.currentStep?.rawValue ?? "Syncing…")
                     .font(.caption.weight(.medium))

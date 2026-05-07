@@ -291,6 +291,7 @@ struct KeywordsTab: View {
                     TableColumn("Rank") { kw in
                         Text(latestRankText(for: kw))
                             .font(.system(.body, design: .monospaced))
+                            .contentTransition(.numericText())
                     }
                     .width(70)
                     TableColumn("7d Δ") { kw in

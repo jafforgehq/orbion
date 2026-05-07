@@ -53,6 +53,7 @@ struct OverviewTab: View {
                         Text("\(score.overall)")
                             .font(.title.weight(.semibold))
                             .monospacedDigit()
+                            .contentTransition(.numericText())
                         Text("of 100").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -107,7 +108,7 @@ struct OverviewTab: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 12))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func asoSectionRow(_ section: ASOScoreSection) -> some View {
@@ -144,11 +145,13 @@ struct OverviewTab: View {
     private func stat(_ title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title3.weight(.semibold))
+            Text(value)
+                .font(.title3.weight(.semibold))
+                .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 10))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var quickActions: some View {

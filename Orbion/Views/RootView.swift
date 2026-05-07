@@ -246,12 +246,16 @@ private struct Sidebar: View {
         .background(.background.tertiary)
     }
 
+    @State private var hoveredAppID: UUID?
+
     private var list: some View {
         List(selection: $selection) {
             Section {
                 Label("Dashboard", systemImage: "house")
+                    .symbolRenderingMode(.hierarchical)
                     .tag(SidebarSelection.dashboard)
                 Label("Research", systemImage: "magnifyingglass")
+                    .symbolRenderingMode(.hierarchical)
                     .tag(SidebarSelection.research)
             }
 
@@ -266,6 +270,15 @@ private struct Sidebar: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                    }
+                    .padding(.vertical, 1)
+                    .contentShape(Rectangle())
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(hoveredAppID == app.id ? Color.primary.opacity(0.06) : .clear)
+                    )
+                    .onHover { hovering in
+                        hoveredAppID = hovering ? app.id : (hoveredAppID == app.id ? nil : hoveredAppID)
                     }
                     .tag(SidebarSelection.app(app.id))
                     .contextMenu {
@@ -289,6 +302,7 @@ private struct Sidebar: View {
                 }
             }
         }
+        .listStyle(.sidebar)
     }
 }
 
