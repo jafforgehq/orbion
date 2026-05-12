@@ -74,7 +74,11 @@ This is a working macOS app, not a prototype. The build is green, ~10k lines of 
 - **External APIs:** iTunes public endpoints (no auth) + optional App Store Connect API (your own .p8 key)
 - **License:** [MIT](LICENSE)
 
-## Getting started
+## Install
+
+Grab the latest signed + notarized build from [GitHub Releases](https://github.com/jafforgehq/orbion/releases/latest), open the `.dmg`, drag Orbion into Applications. Universal binary (Apple Silicon + Intel).
+
+## Building from source
 
 ```bash
 git clone https://github.com/jafforgehq/orbion.git
