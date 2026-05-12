@@ -67,6 +67,16 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .orbionShowResearch)) { _ in
             selection = .research
         }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: .orbionLoadDemoApps)) { _ in
+            Task {
+                let count = await DemoSeed.populate(in: context)
+                if count > 0 {
+                    await SyncCoordinator.shared.runDailyRefresh(context: context)
+                }
+            }
+        }
+        #endif
         .alert(
             pendingDeletion.map { "Remove \($0.name) from Orbion?" } ?? "",
             isPresented: Binding(

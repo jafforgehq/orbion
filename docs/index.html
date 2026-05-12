@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orbion — On-device ASO copilot for indie macOS devs</title>
+  <meta name="description" content="An on-device, macOS-native App Store Optimization copilot for indie developers. Scout markets, rewrite metadata, prove what worked." />
+  <meta property="og:title" content="Orbion — On-device ASO copilot for indie macOS devs" />
+  <meta property="og:description" content="Find what to build. Grow what you shipped. Prove it's working." />
+  <meta property="og:image" content="screenshots/dashboard.png" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/png" href="icons/orbion-128.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="nav-brand" href="#top">
+        <img src="icons/orbion-128.png" alt="" width="28" height="28" />
+        <span>Orbion</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="https://github.com/jafforgehq/orbion/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture</a>
+        <a href="https://github.com/jafforgehq/orbion" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero" id="top">
+    <div class="container">
+      <img class="hero-icon" src="icons/orbion-512.png" alt="Orbion app icon" />
+      <h1 class="hero-title">Find what to build.<br/>Grow what you shipped.<br/><span class="accent">Prove it's working.</span></h1>
+      <p class="hero-sub">
+        An on-device, macOS-native App Store Optimization copilot for indie developers.
+        Scout markets before you build, track what you shipped, and close the loop by attributing
+        rank movements back to the specific metadata rewrites you copied from the app.
+      </p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" href="https://github.com/jafforgehq/orbion" target="_blank" rel="noopener">View on GitHub</a>
+        <a class="btn btn-ghost" href="#getting-started">Get started</a>
+      </div>
+      <div class="hero-meta">
+        <span>macOS 15.1+</span>
+        <span class="dot">·</span>
+        <span>Apple Foundation Models</span>
+        <span class="dot">·</span>
+        <span>MIT licensed</span>
+      </div>
+    </div>
+    <div class="hero-shot">
+      <img src="screenshots/dashboard.png" alt="Orbion dashboard showing three tracked apps and aggregate stats" />
+    </div>
+  </header>
+
+  <section class="pillars" id="features">
+    <div class="container">
+      <h2 class="section-title">Three things, one Mac app</h2>
+      <div class="pillar-grid">
+
+        <article class="pillar">
+          <div class="pillar-icon find" aria-hidden="true">
+            <!-- magnifying glass -->
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </div>
+          <h3>Find</h3>
+          <p>Pre-launch market scouting. Paste any keyword, get a verdict — <code>wide_open</code>, <code>workable</code>, <code>saturated</code>, or <code>brutal</code> — plus a cross-market comparison and long-tail variants generated on-device.</p>
+        </article>
+
+        <article class="pillar">
+          <div class="pillar-icon grow" aria-hidden="true">
+            <!-- sparkles -->
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><path d="M12 18v3"/><path d="M5 12H2"/><path d="M22 12h-3"/><path d="m4.93 4.93 2.12 2.12"/><path d="m16.95 16.95 2.12 2.12"/><path d="m4.93 19.07 2.12-2.12"/><path d="m16.95 7.05 2.12-2.12"/></svg>
+          </div>
+          <h3>Grow</h3>
+          <p>Post-launch ASO copilot. Keyword ranks, auto-discovered competitors, review clustering with reply drafts, a weekly plan, and a metadata rewriter that produces 3–5 candidates per field — all on-device.</p>
+        </article>
+
+        <article class="pillar">
+          <div class="pillar-icon prove" aria-hidden="true">
+            <!-- checkmark-target -->
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-5"/></svg>
+          </div>
+          <h3>Prove</h3>
+          <p>Every metadata candidate you copy is tracked from copy → adoption → 7/14/28-day rank-delta verdict. The wins ledger is built from real rank movements, not guesses. <strong>No other indie ASO tool ties rewrites to outcomes.</strong></p>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <section class="shots" id="screenshots">
+    <div class="container">
+      <h2 class="section-title">See it in action</h2>
+
+      <div class="shot-row">
+        <figure>
+          <img src="screenshots/research.png" alt="Research view with a 'brutal' verdict on 'barcode scanner' and the top-25 SERP" loading="lazy" />
+          <figcaption><strong>Research</strong> — paste any keyword, get the verdict, the SERP, and on-device positioning angles.</figcaption>
+        </figure>
+        <figure>
+          <img src="screenshots/research-variants.png" alt="Foundation Models suggested 8 long-tail keyword variants with Track buttons" loading="lazy" />
+          <figcaption><strong>Long-tail variants</strong> — one-click Track for the niches the top 10 isn't covering.</figcaption>
+        </figure>
+      </div>
+
+      <div class="shot-row">
+        <figure>
+          <img src="screenshots/competitors.png" alt="Competitors tab showing auto-discovered apps with shared-keyword counts and scores" loading="lazy" />
+          <figcaption><strong>Competitors</strong> — auto-discovered from your SERP results, scored, and watched for metadata changes.</figcaption>
+        </figure>
+        <figure>
+          <img src="screenshots/rewriter.png" alt="Metadata rewriter sheet showing four candidate titles with character counts and Copy buttons" loading="lazy" />
+          <figcaption><strong>Rewriter</strong> — Foundation Models drafts candidates that hit your target keywords. Every Copy gets tracked through to a rank-delta verdict.</figcaption>
+        </figure>
+      </div>
+
+      <div class="shot-row solo">
+        <figure>
+          <img src="screenshots/reviews.png" alt="Reviews tab with star ratings, dates, and FM-clustered themes" loading="lazy" />
+          <figcaption><strong>Reviews</strong> — themed by Foundation Models, with one-tap reply drafting per review.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="quickstart" id="getting-started">
+    <div class="container narrow">
+      <h2 class="section-title">Get started</h2>
+      <pre><code>git clone https://github.com/jafforgehq/orbion.git
+cd orbion
+open Orbion.xcodeproj</code></pre>
+      <p>Build the <code>Orbion</code> scheme, ⌘R to run. Onboarding picks a country, asks for one App Store URL or ID, and starts collecting rank data within a minute.</p>
+      <p>For your own signing team, copy <code>Configs/Local.xcconfig.example</code> to <code>Configs/Local.xcconfig</code> and edit. The local config is gitignored, so your team ID never lands in the repo.</p>
+    </div>
+  </section>
+
+  <section class="why">
+    <div class="container narrow">
+      <h2 class="section-title">Why does this exist?</h2>
+      <p>
+        Existing ASO tools either start at <strong>$79/month</strong> (AppTweak, Sensor Tower) and overshoot what an indie needs,
+        or stop at <strong>rank tracking</strong> (Astro) without telling you what to change.
+        Orbion sits in the gap: it tells you what to write and then proves whether the rewrite moved the needle.
+      </p>
+      <p>
+        Foundation Models on-device means there's no API cost for the AI, no key to manage, and nothing leaves your Mac.
+        The only network calls are public iTunes endpoints — and your own App Store Connect API key if you choose to connect it.
+      </p>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-left">
+        <img src="icons/orbion-128.png" alt="" width="28" height="28" />
+        <span>Orbion</span>
+      </div>
+      <div class="footer-right">
+        <a href="https://github.com/jafforgehq/orbion" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/jafforgehq/orbion/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture</a>
+        <a href="https://github.com/jafforgehq/orbion/blob/main/docs/DECISIONS.md" target="_blank" rel="noopener">Decisions</a>
+        <a href="https://github.com/jafforgehq/orbion/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

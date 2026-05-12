@@ -52,6 +52,13 @@ struct OrbionApp: App {
                 }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
             }
+            #if DEBUG
+            CommandMenu("Debug") {
+                Button("Load Demo Apps") {
+                    NotificationCenter.default.post(name: .orbionLoadDemoApps, object: nil)
+                }
+            }
+            #endif
         }
 
         Settings {
@@ -68,4 +75,5 @@ extension Notification.Name {
     static let orbionRequestRemoveApp = Notification.Name("orbion.requestRemoveApp")
     static let orbionExportKeywordsCSV = Notification.Name("orbion.exportKeywordsCSV")
     static let orbionShowResearch = Notification.Name("orbion.showResearch")
+    static let orbionLoadDemoApps = Notification.Name("orbion.loadDemoApps")
 }

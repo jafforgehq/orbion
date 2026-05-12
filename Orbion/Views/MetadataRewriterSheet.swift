@@ -116,7 +116,7 @@ struct MetadataRewriterSheet: View {
                         ? "Add or activate keywords first."
                         : "Pick 1-5 target keywords above and tap Generate.")
                 )
-                .frame(maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     VStack(spacing: 12) {

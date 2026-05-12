@@ -103,6 +103,7 @@ struct ResearchView: View {
             ContentUnavailableView("Research keywords",
                                    systemImage: "magnifyingglass",
                                    description: Text("Enter a keyword. Single mode → verdict + top-10 SERP. Compare mode → run the same keyword across 10 markets and see where the verdict shifts."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
