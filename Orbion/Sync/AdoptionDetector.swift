@@ -7,9 +7,12 @@
 //  After every metadata snapshot sweep, this detector compares the new
 //  live metadata against pending candidates and marks adopted ones.
 //
-//  Auto-detection only runs for fields iTunes Lookup actually returns
-//  (title, description). Subtitle/keywords get a manual mark-as-shipped
-//  affordance - Apple doesn't expose those through any public API.
+//  Auto-detection runs for any field whose live text the latest snapshot has
+//  captured. Title and description always populate via iTunes Lookup; subtitle
+//  and keywords populate only when App Store Connect is connected (the metadata
+//  sweep enriches the snapshot via ASCMetadataFetcher). When a field has no
+//  live text, the detector falls through to the manual mark-as-shipped path
+//  and nudges the user after 7 days.
 //
 
 import Foundation
@@ -28,8 +31,6 @@ enum AdoptionDetector {
     /// "submit → review → release" cycle plus a couple days of slack.
     static let nudgeAfterDays: Int = 7
 
-    /// Run after every metadata snapshot sweep. Idempotent - already-adopted
-    /// rows are skipped, and the substring match is deterministic.
     @MainActor
     static func detectAdoptions(in context: ModelContext) async {
         let cutoff = Date().addingTimeInterval(-Double(lookbackDays) * 86_400)
@@ -42,68 +43,75 @@ enum AdoptionDetector {
         let notificationsOn = UserSettingsRepository.current(in: context).notificationsEnabled
         let nudgeCutoff = Date().addingTimeInterval(-Double(nudgeAfterDays) * 86_400)
 
-        // Auto-detectable group (title, description) - if multiple candidates
-        // for the same (app, field) all substring-match the same live text we
-        // can only attribute the adoption to one of them. Pick the most
-        // recently copied. Otherwise outcome scoring would multi-count and
-        // outcome notifications would fire repeatedly for one shipped change.
-        let autoDetectable = pending.filter { $0.fieldIsAutoDetectable }
-        let groups = Dictionary(grouping: autoDetectable) { change -> String in
+        // Group by (app, field). Within a group, the most recently copied
+        // candidate is checked first - if several drafts substring-match the
+        // same live text we can only attribute the adoption to one.
+        let groups = Dictionary(grouping: pending) { change -> String in
             "\(change.app?.id.uuidString ?? "no-app")|\(change.fieldRaw)"
         }
         for (_, group) in groups {
-            // Most recent first - that's the candidate the user most likely
-            // shipped if they iterated through several drafts.
             let sorted = group.sorted { $0.copiedAt > $1.copiedAt }
             var alreadyAttributed = false
             for change in sorted {
-                guard !alreadyAttributed, let app = change.app else { continue }
-                let snapshots = app.metadataSnapshots.sorted { $0.fetchedAt > $1.fetchedAt }
-                guard let latest = snapshots.first else { continue }
-                let liveText: String?
-                switch change.field {
-                case .title: liveText = latest.name
-                case .description: liveText = latest.appDescription
-                case .subtitle, .keywords: liveText = nil
+                guard let app = change.app else { continue }
+                let latest = app.metadataSnapshots.sorted { $0.fetchedAt > $1.fetchedAt }.first
+                let liveText = Self.liveText(for: change.field, in: latest)
+
+                if let liveText, !liveText.isEmpty {
+                    if !alreadyAttributed,
+                       matches(candidate: change.candidateText, in: liveText)
+                    {
+                        change.adoptedAt = .now
+                        alreadyAttributed = true
+                        log.info("Detected adoption of \(change.fieldRaw, privacy: .public) for app \(app.name, privacy: .public)")
+                    }
+                    continue
                 }
-                guard let liveText, !liveText.isEmpty else { continue }
-                if matches(candidate: change.candidateText, in: liveText) {
-                    change.adoptedAt = .now
-                    alreadyAttributed = true
-                    log.info("Detected adoption of \(change.fieldRaw, privacy: .public) for app \(app.name, privacy: .public)")
+
+                // No live text for this field (subtitle/keywords without ASC).
+                // Nudge once after 7 days so the user remembers to mark it.
+                if notificationsOn,
+                   change.nudgedAt == nil,
+                   change.copiedAt < nudgeCutoff
+                {
+                    let days = Int(Date().timeIntervalSince(change.copiedAt) / 86_400)
+                    await NotificationManager.shared.notifyPendingNudge(
+                        appName: app.name,
+                        fieldName: change.field.displayName.lowercased(),
+                        daysSinceCopy: days,
+                        changeID: change.id
+                    )
+                    change.nudgedAt = .now
                 }
             }
-        }
-
-        // Non-auto-detectable group (subtitle, keywords) - never auto-mark,
-        // but nudge once after 7 days to ask the user to mark as shipped.
-        let nonDetectable = pending.filter { !$0.fieldIsAutoDetectable }
-        for change in nonDetectable {
-            guard let app = change.app,
-                  notificationsOn,
-                  change.nudgedAt == nil,
-                  change.copiedAt < nudgeCutoff
-            else { continue }
-            let days = Int(Date().timeIntervalSince(change.copiedAt) / 86_400)
-            await NotificationManager.shared.notifyPendingNudge(
-                appName: app.name,
-                fieldName: change.field.displayName.lowercased(),
-                daysSinceCopy: days,
-                changeID: change.id
-            )
-            change.nudgedAt = .now
         }
         try? context.save()
     }
 
-    /// Manual confirmation for non-detectable fields (subtitle, keywords). Sets
-    /// `adoptedAt = now` and seeds the baseline-vs-now scoring window. Caller is
-    /// responsible for the UI confirmation.
+    /// Manual confirmation for fields without populated live text (e.g.
+    /// subtitle/keywords when ASC is not connected). Sets `adoptedAt = now`.
+    /// Caller is responsible for the UI confirmation.
     @MainActor
     static func markAsShipped(_ change: PendingMetadataChange, in context: ModelContext) {
         guard change.adoptedAt == nil else { return }
         change.adoptedAt = .now
         try? context.save()
+    }
+
+    /// Resolves the "live" text on the most recent snapshot for a given field.
+    /// Returns nil when the field isn't represented in the snapshot at all
+    /// (subtitle/keywords without ASC).
+    static func liveText(
+        for field: MetadataChangeField,
+        in snapshot: AppMetadataSnapshot?
+    ) -> String? {
+        guard let snapshot else { return nil }
+        switch field {
+        case .title: return snapshot.name
+        case .description: return snapshot.appDescription
+        case .subtitle: return snapshot.subtitle
+        case .keywords: return snapshot.keywordsField
+        }
     }
 
     /// Substring match with light normalization. The Rewriter sheet copies the

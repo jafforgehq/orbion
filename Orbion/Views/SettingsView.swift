@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     var body: some View {
@@ -13,10 +14,12 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "gearshape") }
             AISettingsTab()
                 .tabItem { Label("AI", systemImage: "sparkles") }
+            ASCSettingsTab()
+                .tabItem { Label("App Store Connect", systemImage: "key.fill") }
             DataSettingsTab()
                 .tabItem { Label("Data", systemImage: "internaldrive") }
         }
-        .frame(width: 540, height: 420)
+        .frame(width: 560, height: 460)
     }
 }
 
@@ -77,6 +80,177 @@ private struct AISettingsTab: View {
         .formStyle(.grouped)
     }
 }
+
+// MARK: - App Store Connect
+
+private struct ASCSettingsTab: View {
+    enum Status: Equatable {
+        case ok(String)
+        case error(String)
+
+        var text: String {
+            switch self {
+            case .ok(let s), .error(let s): return s
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .ok: return .secondary
+            case .error: return .red
+            }
+        }
+    }
+
+    @State private var isConfigured: Bool = ASCCredentials.isConfigured
+    @State private var issuerId: String = ""
+    @State private var keyId: String = ""
+    @State private var privateKeyPEM: String = ""
+    @State private var pickedFileName: String?
+    @State private var showImporter = false
+    @State private var testInFlight = false
+    @State private var status: Status?
+
+    var body: some View {
+        Form {
+            Section("App Store Connect API") {
+                Text("Connecting your ASC API key lets Orbion read subtitle and keywords-field metadata. The PROVE loop will then auto-confirm subtitle and keywords rewrites without the manual \"Mark as shipped\" tap. Credentials live in your macOS Keychain and never leave this Mac.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Link(
+                    "Where do I get these?",
+                    destination: URL(string: "https://appstoreconnect.apple.com/access/integrations/api")!
+                )
+                .font(.callout)
+            }
+
+            if isConfigured {
+                Section("Status") {
+                    Label("Connected", systemImage: "checkmark.seal.fill")
+                        .foregroundStyle(.green)
+                    Button("Test connection") { Task { await testConnection() } }
+                        .disabled(testInFlight)
+                    Button("Disconnect", role: .destructive) { disconnect() }
+                    StatusRow(status: status)
+                }
+            } else {
+                Section("Connect") {
+                    LabeledContent("Issuer ID") {
+                        TextField("00000000-0000-0000-0000-000000000000", text: $issuerId)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(minWidth: 280)
+                    }
+                    LabeledContent("Key ID") {
+                        TextField("ABCDE12345", text: $keyId)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(minWidth: 280)
+                    }
+                    LabeledContent("Private key (.p8)") {
+                        Button(pickedFileName ?? "Choose .p8 file…") {
+                            showImporter = true
+                        }
+                    }
+                    Button("Connect") { Task { await connect() } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!canConnect || testInFlight)
+                    StatusRow(status: status)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: [Self.p8Type, .data]
+        ) { result in
+            handleFilePick(result)
+        }
+    }
+
+    private static let p8Type: UTType = UTType(filenameExtension: "p8") ?? .data
+
+    private var canConnect: Bool {
+        !issuerId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !keyId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !privateKeyPEM.isEmpty
+    }
+
+    private func handleFilePick(_ result: Result<URL, Error>) {
+        switch result {
+        case .failure(let error):
+            status = .error(error.localizedDescription)
+        case .success(let url):
+            let didStart = url.startAccessingSecurityScopedResource()
+            defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+            do {
+                privateKeyPEM = try String(contentsOf: url, encoding: .utf8)
+                pickedFileName = url.lastPathComponent
+                status = nil
+            } catch {
+                status = .error("Could not read the .p8 file: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func connect() async {
+        testInFlight = true
+        defer { testInFlight = false }
+        let creds = ASCCredentials.Credentials(
+            issuerId: issuerId.trimmingCharacters(in: .whitespacesAndNewlines),
+            keyId: keyId.trimmingCharacters(in: .whitespacesAndNewlines),
+            privateKeyPEM: privateKeyPEM
+        )
+        do {
+            try ASCCredentials.save(creds)
+            try await ASCClient.shared.verifyConnection()
+            await ASCClient.shared.invalidateToken()
+            isConfigured = true
+            status = .ok("Connected to App Store Connect.")
+            // Clear the form so the secrets are no longer in @State.
+            issuerId = ""
+            keyId = ""
+            privateKeyPEM = ""
+            pickedFileName = nil
+        } catch {
+            // Roll back the partial save so the user isn't stuck with bad creds.
+            ASCCredentials.clear()
+            await ASCClient.shared.invalidateToken()
+            isConfigured = false
+            status = .error(error.localizedDescription)
+        }
+    }
+
+    private func testConnection() async {
+        testInFlight = true
+        defer { testInFlight = false }
+        do {
+            try await ASCClient.shared.verifyConnection()
+            status = .ok("Connection looks good.")
+        } catch {
+            status = .error(error.localizedDescription)
+        }
+    }
+
+    private func disconnect() {
+        ASCCredentials.clear()
+        Task { await ASCClient.shared.invalidateToken() }
+        isConfigured = false
+        status = .ok("Disconnected. App Store Connect data will stop populating on the next sync.")
+    }
+}
+
+private struct StatusRow: View {
+    let status: ASCSettingsTab.Status?
+
+    var body: some View {
+        if let status {
+            Text(status.text)
+                .font(.callout)
+                .foregroundStyle(status.color)
+        }
+    }
+}
+
+// MARK: - Data
 
 private struct DataSettingsTab: View {
     @Environment(\.modelContext) private var context

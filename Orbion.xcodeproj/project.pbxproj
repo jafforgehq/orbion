@@ -24,6 +24,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		6213D4BC2FB3A8F600F0A076 /* Orbion.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = Orbion.xcodeproj; sourceTree = "<group>"; };
+		6213D63F2FB3A90B00F0A076 /* Orbion.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = Orbion.xcodeproj; sourceTree = "<group>"; };
 		9F573AA32FA7962F00C052BD /* Orbion.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Orbion.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9F573AB22FA7963000C052BD /* OrbionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OrbionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9F573ABC2FA7963000C052BD /* OrbionUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OrbionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -72,6 +74,20 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		6213D5022FB3A8F600F0A076 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		6213D6432FB3A90B00F0A076 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
 		9F573A9A2FA7962F00C052BD = {
 			isa = PBXGroup;
 			children = (
@@ -198,6 +214,16 @@
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 9F573AA42FA7962F00C052BD /* Products */;
 			projectDirPath = "";
+			projectReferences = (
+				{
+					ProductGroup = 6213D6432FB3A90B00F0A076 /* Products */;
+					ProjectRef = 6213D63F2FB3A90B00F0A076 /* Orbion.xcodeproj */;
+				},
+				{
+					ProductGroup = 6213D5022FB3A8F600F0A076 /* Products */;
+					ProjectRef = 6213D4BC2FB3A8F600F0A076 /* Orbion.xcodeproj */;
+				},
+			);
 			projectRoot = "";
 			targets = (
 				9F573AA22FA7962F00C052BD /* Orbion */,

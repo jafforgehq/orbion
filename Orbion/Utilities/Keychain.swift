@@ -91,4 +91,7 @@ enum Keychain {
 /// constants out of feature code.
 enum KeychainAccount {
     static let anthropicAPIKey = "anthropic.api-key"
+    static let ascIssuerId = "asc.issuerId"
+    static let ascKeyId = "asc.keyId"
+    static let ascPrivateKey = "asc.privateKeyPEM"
 }

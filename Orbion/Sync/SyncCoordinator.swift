@@ -320,11 +320,29 @@ final class SyncCoordinator {
             return
         }
 
+        // If the user has connected App Store Connect, pull subtitle and the
+        // keywords field too - iTunes Lookup doesn't expose those, but they're
+        // the two fields the PROVE loop needs in order to auto-confirm
+        // subtitle/keywords rewrites without the manual "Mark as shipped" tap.
+        var ascSubtitle: String?
+        var ascKeywords: String?
+        if ASCCredentials.isConfigured {
+            if let asc = await ASCMetadataFetcher.fetchLocalized(
+                appStoreId: app.appStoreId,
+                country: app.country
+            ) {
+                ascSubtitle = asc.subtitle
+                ascKeywords = asc.keywords
+            }
+        }
+
         let snap = AppMetadataSnapshot(
             externalAppStoreId: app.appStoreId,
             country: app.country,
             name: normalized.name,
+            subtitle: ascSubtitle,
             appDescription: normalized.appDescription,
+            keywordsField: ascKeywords,
             releaseNotes: normalized.releaseNotes,
             version: normalized.version,
             iconUrl: normalized.iconUrl,

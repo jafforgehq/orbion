@@ -34,6 +34,14 @@ fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
 
+# Claude Code session state (worktrees, settings) - must not leak into the
+# Xcode synchronized file group under Orbion/.
+.claude/
+**/.claude/
+
+# Per-developer build overrides (see docs/ARCHITECTURE.md "Local build overrides")
+Configs/Local.xcconfig
+
 # Misc
 *.log
 *.tmp

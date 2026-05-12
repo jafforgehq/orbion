@@ -1,10 +1,3 @@
-//
-//  OrbionUITestsLaunchTests.swift
-//  OrbionUITests
-//
-//  Created by Jaff on 3. 5. 2026..
-//
-
 import XCTest
 
 final class OrbionUITestsLaunchTests: XCTestCase {

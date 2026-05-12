@@ -54,184 +54,68 @@ final class FoundationModelsClient {
         }
     }
 
-    // MARK: - Weekly plan
+    /// Single funnel for every typed generation call. Checks availability,
+    /// runs the session, and uniformly wraps errors as `FMError`.
+    private func respond<T>(_ prompt: String, as _: T.Type = T.self) async throws -> T
+    where T: Generable & Sendable {
+        if let reason = unavailabilityReason() {
+            throw FMError.unavailable(reason: reason)
+        }
+        let session = LanguageModelSession()
+        do {
+            let response = try await session.respond(to: prompt, generating: T.self)
+            return response.content
+        } catch {
+            throw FMError.generationFailed(underlying: error)
+        }
+    }
 
     func generateWeeklyPlan(prompt: String) async throws -> FMWeeklyPlan {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMWeeklyPlan.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
-
-    // MARK: - Review clustering
 
     func clusterReviews(prompt: String) async throws -> FMReviewClustering {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMReviewClustering.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
-
-    // MARK: - Review reply drafting
 
     func draftReviewReply(prompt: String) async throws -> FMReviewReply {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMReviewReply.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
-
-    // MARK: - Metadata rewriting
 
     func rewriteMetadata(prompt: String) async throws -> FMMetadataRewrite {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMMetadataRewrite.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
-
-    // MARK: - Review keyword extraction
 
     func extractKeywordsFromReviews(prompt: String) async throws -> FMReviewKeywords {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMReviewKeywords.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
-
-    // MARK: - Research insights
 
     func researchInsights(prompt: String) async throws -> FMResearchInsights {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMResearchInsights.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
-
-    // MARK: - Dashboard signal narrative
 
     func signalNarrative(prompt: String) async throws -> FMSignalNarrative {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMSignalNarrative.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
-
-    // MARK: - Competitor strengths/weaknesses
 
     func competitorIntel(prompt: String) async throws -> FMCompetitorIntel {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMCompetitorIntel.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
-
-    // MARK: - Top review action
 
     func topReviewAction(prompt: String) async throws -> FMTopReviewAction {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMTopReviewAction.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
-
-    // MARK: - ASO score rationale
 
     func asoScoreRationale(prompt: String) async throws -> FMASORationale {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMASORationale.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
-
-    // MARK: - First-app onboarding hints
 
     func firstAppHints(prompt: String) async throws -> FMFirstAppHints {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMFirstAppHints.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
 
-    // MARK: - Keyword suggestions
-
     func suggestKeywords(prompt: String) async throws -> FMKeywordSuggestions {
-        if let reason = unavailabilityReason() {
-            throw FMError.unavailable(reason: reason)
-        }
-        let session = LanguageModelSession()
-        do {
-            let response = try await session.respond(to: prompt, generating: FMKeywordSuggestions.self)
-            return response.content
-        } catch {
-            throw FMError.generationFailed(underlying: error)
-        }
+        try await respond(prompt)
     }
 }
 

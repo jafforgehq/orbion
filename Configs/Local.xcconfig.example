@@ -1,0 +1,22 @@
+// Copy this file to Configs/Local.xcconfig and edit the values below to override
+// the bundle identifier and signing team baked into project.pbxproj. Local.xcconfig
+// is gitignored so your team ID does not leak into the repo.
+//
+// Two ways to apply these overrides:
+//
+//   1. In Xcode: this file is referenced from the build settings UI - select the
+//      Orbion target, "Signing & Capabilities", and change the Team to yours.
+//      The PRODUCT_BUNDLE_IDENTIFIER below is a starting point.
+//
+//   2. From the command line (CI, scripts):
+//        xcodebuild build \
+//          -project Orbion.xcodeproj \
+//          -scheme Orbion \
+//          -destination 'platform=macOS' \
+//          -xcconfig Configs/Local.xcconfig
+//
+// For CI builds that do not need signed binaries, pass
+// CODE_SIGNING_ALLOWED=NO instead - see .github/workflows/build.yml.
+
+DEVELOPMENT_TEAM = YOUR_TEAM_ID_HERE
+PRODUCT_BUNDLE_IDENTIFIER = com.yourname.Orbion
