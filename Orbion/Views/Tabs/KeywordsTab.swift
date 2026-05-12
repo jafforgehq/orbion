@@ -24,9 +24,15 @@ struct KeywordsTab: View {
 
     @State private var gapCandidates: [KeywordGapCandidate] = []
 
+    /// Top-5 SERP competitor icons per tracked keyword. Computed off the latest
+    /// SerpSnapshot row for each (keyword, country) so we don't fetch per cell.
+    @State private var competitorIcons: [UUID: [URL]] = [:]
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
+                KeywordsKPIStrip(app: app)
+                Divider()
                 addRow
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
@@ -54,7 +60,41 @@ struct KeywordsTab: View {
             // Recompute gaps only when underlying data shape changes - same
             // pattern the old GapAnalysisTab used.
             gapCandidates = KeywordGapAnalyzer.analyze(app: app)
+            competitorIcons = Self.computeCompetitorIcons(
+                forApp: app,
+                in: context
+            )
         }
+    }
+
+    /// One SwiftData fetch per tracked keyword, but each fetch is bounded to
+    /// `fetchLimit = 1` against the indexed (keyword, country) pair, so the
+    /// total cost stays well under a frame on typical keyword counts.
+    private static func computeCompetitorIcons(
+        forApp app: TrackedApp,
+        in context: ModelContext
+    ) -> [UUID: [URL]] {
+        var result: [UUID: [URL]] = [:]
+        let myAppStoreId = app.appStoreId
+        for kw in app.trackedKeywords where kw.status != .deleted {
+            let kwText = kw.keyword
+            let country = kw.country
+            var fd = FetchDescriptor<SerpSnapshot>(
+                predicate: #Predicate { $0.keyword == kwText && $0.country == country }
+            )
+            fd.sortBy = [SortDescriptor(\.fetchedAt, order: .reverse)]
+            fd.fetchLimit = 1
+            guard let snap = try? context.fetch(fd).first else { continue }
+            let icons = snap.results
+                .sorted { $0.position < $1.position }
+                .filter { $0.externalAppStoreId != myAppStoreId }
+                .prefix(5)
+                .compactMap { $0.iconUrl }
+            if !icons.isEmpty {
+                result[kw.id] = Array(icons)
+            }
+        }
+        return result
     }
 
 
@@ -302,6 +342,10 @@ struct KeywordsTab: View {
                         popularityCell(for: kw)
                     }
                     .width(170)
+                    TableColumn("In SERP") { kw in
+                        competitorStack(for: kw)
+                    }
+                    .width(120)
                     TableColumn("Last checked") { kw in
                         Text(lastCheckedText(for: kw))
                             .foregroundStyle(.secondary)
@@ -408,6 +452,32 @@ struct KeywordsTab: View {
         case 40..<70: return .blue
         case 20..<40: return .orange
         default: return .secondary
+        }
+    }
+
+    @ViewBuilder
+    private func competitorStack(for kw: TrackedKeyword) -> some View {
+        let icons = competitorIcons[kw.id] ?? []
+        if icons.isEmpty {
+            Text("—").foregroundStyle(.tertiary)
+        } else {
+            HStack(spacing: -7) {
+                ForEach(Array(icons.enumerated()), id: \.offset) { idx, url in
+                    AsyncImage(url: url) { image in
+                        image.resizable().interpolation(.medium)
+                    } placeholder: {
+                        Rectangle().fill(.quaternary)
+                    }
+                    .frame(width: 22, height: 22)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5)
+                            .strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5)
+                    )
+                    .zIndex(Double(icons.count - idx))
+                }
+            }
+            .help("Top competitors in SERP for \"\(kw.keyword)\"")
         }
     }
 

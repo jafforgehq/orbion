@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Orbion — On-device ASO copilot for indie macOS devs</title>
+  <title>Orbion - On-device ASO copilot for indie macOS devs</title>
   <meta name="description" content="An on-device, macOS-native App Store Optimization copilot for indie developers. Scout markets, rewrite metadata, prove what worked." />
-  <meta property="og:title" content="Orbion — On-device ASO copilot for indie macOS devs" />
+  <meta property="og:title" content="Orbion - On-device ASO copilot for indie macOS devs" />
   <meta property="og:description" content="Find what to build. Grow what you shipped. Prove it's working." />
   <meta property="og:image" content="screenshots/dashboard.png" />
   <meta property="og:type" content="website" />
@@ -67,7 +67,7 @@
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           </div>
           <h3>Find</h3>
-          <p>Pre-launch market scouting. Paste any keyword, get a verdict — <code>wide_open</code>, <code>workable</code>, <code>saturated</code>, or <code>brutal</code> — plus a cross-market comparison and long-tail variants generated on-device.</p>
+          <p>Pre-launch market scouting. Paste any keyword, get a verdict - <code>wide_open</code>, <code>workable</code>, <code>saturated</code>, or <code>brutal</code> - plus a cross-market comparison and long-tail variants generated on-device.</p>
         </article>
 
         <article class="pillar">
@@ -76,7 +76,7 @@
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><path d="M12 18v3"/><path d="M5 12H2"/><path d="M22 12h-3"/><path d="m4.93 4.93 2.12 2.12"/><path d="m16.95 16.95 2.12 2.12"/><path d="m4.93 19.07 2.12-2.12"/><path d="m16.95 7.05 2.12-2.12"/></svg>
           </div>
           <h3>Grow</h3>
-          <p>Post-launch ASO copilot. Keyword ranks, auto-discovered competitors, review clustering with reply drafts, a weekly plan, and a metadata rewriter that produces 3–5 candidates per field — all on-device.</p>
+          <p>Post-launch ASO copilot. Keyword ranks, auto-discovered competitors, review clustering with reply drafts, a weekly plan, and a metadata rewriter that produces 3–5 candidates per field - all on-device.</p>
         </article>
 
         <article class="pillar">
@@ -96,32 +96,32 @@
     <div class="container">
       <h2 class="section-title">See it in action</h2>
 
+      <div class="shot-row solo">
+        <figure>
+          <img src="screenshots/keywords.png" alt="Keywords tab with KPI strip, rank + delta pills, Demand Index, and inline SERP competitor icon stacks" loading="lazy" />
+          <figcaption><strong>Keywords</strong> - KPI strip at the top (best, median, distribution, weekly movement). Rank, 7-day delta, Demand Index, and the inline SERP competitor stack on every row, so you can see who you're up against per keyword without leaving the table.</figcaption>
+        </figure>
+      </div>
+
       <div class="shot-row">
         <figure>
           <img src="screenshots/research.png" alt="Research view with a 'brutal' verdict on 'barcode scanner' and the top-25 SERP" loading="lazy" />
-          <figcaption><strong>Research</strong> — paste any keyword, get the verdict, the SERP, and on-device positioning angles.</figcaption>
+          <figcaption><strong>Research</strong> - paste any keyword, get the verdict, the SERP, and on-device positioning angles.</figcaption>
         </figure>
         <figure>
-          <img src="screenshots/research-variants.png" alt="Foundation Models suggested 8 long-tail keyword variants with Track buttons" loading="lazy" />
-          <figcaption><strong>Long-tail variants</strong> — one-click Track for the niches the top 10 isn't covering.</figcaption>
+          <img src="screenshots/competitors.png" alt="Competitors tab showing auto-discovered apps with shared-keyword counts and scores" loading="lazy" />
+          <figcaption><strong>Competitors</strong> - auto-discovered from your SERP results, scored, and watched for metadata changes.</figcaption>
         </figure>
       </div>
 
       <div class="shot-row">
         <figure>
-          <img src="screenshots/competitors.png" alt="Competitors tab showing auto-discovered apps with shared-keyword counts and scores" loading="lazy" />
-          <figcaption><strong>Competitors</strong> — auto-discovered from your SERP results, scored, and watched for metadata changes.</figcaption>
-        </figure>
-        <figure>
           <img src="screenshots/rewriter.png" alt="Metadata rewriter sheet showing four candidate titles with character counts and Copy buttons" loading="lazy" />
-          <figcaption><strong>Rewriter</strong> — Foundation Models drafts candidates that hit your target keywords. Every Copy gets tracked through to a rank-delta verdict.</figcaption>
+          <figcaption><strong>Rewriter</strong> - Foundation Models drafts candidates that hit your target keywords. Every Copy gets tracked through to a rank-delta verdict.</figcaption>
         </figure>
-      </div>
-
-      <div class="shot-row solo">
         <figure>
           <img src="screenshots/reviews.png" alt="Reviews tab with star ratings, dates, and FM-clustered themes" loading="lazy" />
-          <figcaption><strong>Reviews</strong> — themed by Foundation Models, with one-tap reply drafting per review.</figcaption>
+          <figcaption><strong>Reviews</strong> - themed by Foundation Models, with one-tap reply drafting per review.</figcaption>
         </figure>
       </div>
     </div>
@@ -142,13 +142,15 @@ open Orbion.xcodeproj</code></pre>
     <div class="container narrow">
       <h2 class="section-title">Why does this exist?</h2>
       <p>
-        Existing ASO tools either start at <strong>$79/month</strong> (AppTweak, Sensor Tower) and overshoot what an indie needs,
-        or stop at <strong>rank tracking</strong> (Astro) without telling you what to change.
-        Orbion sits in the gap: it tells you what to write and then proves whether the rewrite moved the needle.
+        I built Orbion because I wanted an ASO tool that fit how I actually work: a Mac app
+        I open occasionally, no monthly bill, no API keys to babysit, no data leaving my
+        machine. Once the pieces were in place for my own use, opening the source was the
+        obvious next step - if it's useful to me, someone else might want it too.
       </p>
       <p>
-        Foundation Models on-device means there's no API cost for the AI, no key to manage, and nothing leaves your Mac.
-        The only network calls are public iTunes endpoints — and your own App Store Connect API key if you choose to connect it.
+        Foundation Models on-device means there's no API cost for the AI, no key to manage,
+        and nothing leaves your Mac. The only network calls are public iTunes endpoints -
+        and your own App Store Connect API key, if you choose to connect it.
       </p>
     </div>
   </section>
