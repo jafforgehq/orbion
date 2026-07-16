@@ -1,15 +1,14 @@
 //
-//  DemandIndexScorer.swift
+//  SERPCompetitionScorer.swift
 //  Orbion
 //
-//  Country-agnostic popularity proxy. Scored from the SERP we already fetch,
-//  so it costs zero extra API calls and works anywhere iTunes Search works
-//  (i.e. globally - including markets where Apple Search Ads isn't offered).
+//  A transparent competition signal derived only from one observed Apple
+//  Search response. It is not demand, search volume, market size, or revenue.
 //
 //  0..100 with four weighted bands; we expose the breakdown so the UI can
 //  show *why* a score is what it is.
 //
-//  saturation        (0..20)  - how saturated the top-200 SERP is
+//  responseDensity   (0..20)  - how much of the top-200 response is populated
 //  competition       (0..40)  - top-10 average rating count band
 //  matchConcentration(0..20)  - % of top-10 with the keyword in their title
 //  resultDepth       (0..20)  - how many of top-50 carry meaningful rating volume
@@ -17,36 +16,23 @@
 
 import Foundation
 
-struct DemandIndexBreakdown: Sendable {
-    let saturation: Int
+struct SERPCompetitionBreakdown: Sendable {
+    let responseDensity: Int
     let competition: Int
     let matchConcentration: Int
     let resultDepth: Int
 
-    var total: Int { min(100, saturation + competition + matchConcentration + resultDepth) }
+    var total: Int { min(100, responseDensity + competition + matchConcentration + resultDepth) }
 }
 
-enum DemandLabel: String, Sendable {
-    case low, moderate, high, intense
-
-    var displayName: String {
-        switch self {
-        case .low: "Low"
-        case .moderate: "Moderate"
-        case .high: "High"
-        case .intense: "Intense"
-        }
-    }
-}
-
-enum DemandIndexScorer {
-    static func score(keyword: String, results: [SerpResult]) -> DemandIndexBreakdown {
+enum SERPCompetitionScorer {
+    static func score(keyword: String, results: [SerpResult]) -> SERPCompetitionBreakdown {
         let resultCount = results.count
         let top10 = results.sorted { $0.position < $1.position }.prefix(10)
         let top50 = results.sorted { $0.position < $1.position }.prefix(50)
 
-        // 1. Saturation - log-scaled toward 200. 50 results → ~9, 100 → ~14, 200 → 20.
-        let saturation: Int = {
+        // 1. Response density - scaled toward the requested 200-result limit.
+        let responseDensity: Int = {
             if resultCount == 0 { return 0 }
             let ratio = Double(min(resultCount, 200)) / 200.0
             return Int((ratio * 20).rounded())
@@ -88,21 +74,12 @@ enum DemandIndexScorer {
             }
         }()
 
-        return DemandIndexBreakdown(
-            saturation: saturation,
+        return SERPCompetitionBreakdown(
+            responseDensity: responseDensity,
             competition: competition,
             matchConcentration: matchConcentration,
             resultDepth: resultDepth
         )
-    }
-
-    static func label(for score: Int) -> DemandLabel {
-        switch score {
-        case 0..<25: .low
-        case 25..<55: .moderate
-        case 55..<80: .high
-        default: .intense
-        }
     }
 
     private static func tokenize(_ s: String) -> [String] {

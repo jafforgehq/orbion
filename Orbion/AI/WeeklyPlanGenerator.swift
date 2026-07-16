@@ -127,7 +127,7 @@ final class WeeklyPlanGenerator {
         if !plan.keywordOpportunities.isEmpty {
             lines.append("Opportunity keywords:")
             for opp in plan.keywordOpportunities {
-                lines.append("- \(opp.keyword) (\(opp.country)) rank=\(opp.currentRank.map(String.init) ?? "-") confidence=\(opp.confidence.rawValue)")
+                lines.append("- \(opp.keyword) (\(opp.country)) observed_position=\(opp.currentRank.map(String.init) ?? "-") confidence=\(opp.confidence.rawValue)")
             }
         }
         lines.append("")
@@ -265,7 +265,7 @@ final class WeeklyPlanGenerator {
                 keyword: kw.keyword,
                 country: kw.country,
                 currentRank: pos,
-                reason: "Ranks #\(p) - within reach of top 10 with targeted metadata changes.",
+                reason: "Observed at #\(p) in the latest Apple Search response - investigate targeted metadata changes.",
                 recommendedAction: "Add `\(kw.keyword)` to the subtitle if not already present, and ensure it appears in the first 100 chars of description.",
                 confidence: confidence
             )
@@ -320,13 +320,13 @@ final class WeeklyPlanGenerator {
             actions.append("Run the recommended \(test.changeType) test targeting \(test.targetKeywords.joined(separator: ", ")).")
         }
         if let opp = opportunities.first(where: { $0.confidence == .high }) {
-            actions.append("Push `\(opp.keyword)` toward the top 10 with the recommended action above.")
+            actions.append("Investigate `\(opp.keyword)` with the recommended action above, then compare later observations.")
         }
         if let painPoint = themes.first(where: { $0.sentiment == .complaint }), painPoint.reviewCount >= 5 {
             actions.append("Address the recurring complaint \"\(painPoint.label)\" - \(painPoint.reviewCount) reviews mention it.")
         }
         if actions.isEmpty {
-            actions.append("Keep the daily sync running and revisit next week - you don't have enough signal for a confident next action yet.")
+            actions.append("Sync while Orbion is open and revisit next week - you don't have enough signal for a confident next action yet.")
         }
         return actions
     }
@@ -376,7 +376,7 @@ final class WeeklyPlanGenerator {
         if !opportunities.isEmpty {
             out += "### Keyword opportunities\n"
             for opp in opportunities {
-                out += "- **\(opp.keyword)** (\(opp.country.uppercased())) - currently #\(opp.currentRank.map(String.init) ?? "-"). \(opp.reason) _Confidence: \(opp.confidence.rawValue)._\n"
+                out += "- **\(opp.keyword)** (\(opp.country.uppercased())) - latest observed position #\(opp.currentRank.map(String.init) ?? "-"). \(opp.reason) _Confidence: \(opp.confidence.rawValue)._\n"
                 out += "  - Action: \(opp.recommendedAction)\n"
             }
             out += "\n"

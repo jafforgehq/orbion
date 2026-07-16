@@ -325,7 +325,7 @@ private struct CandidateRow: View {
             return "Adopted \(days)d ago - best win: '\(kw)' \(delta < 0 ? "+" : "−")\(positions) position\(positions == 1 ? "" : "s")"
         }
         if outcome.verdict == .regressed {
-            return "Adopted \(days)d ago - ranks regressed on average. Consider reverting."
+            return "Adopted \(days)d ago - observed positions regressed on average. Consider reverting."
         }
         return "Adopted \(days)d ago - outcome inconclusive so far"
     }

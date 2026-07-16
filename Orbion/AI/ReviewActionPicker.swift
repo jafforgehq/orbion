@@ -23,6 +23,9 @@ enum ReviewActionPicker {
     }
 
     static func topAction(for app: TrackedApp) async throws -> String {
+        guard app.ownershipStatus.permitsReviewCollection else {
+            throw ReviewAccessError.ownershipNotConfirmed
+        }
         guard #available(macOS 26, *) else {
             throw PickerError.unavailable(reason: "Requires macOS 26.")
         }

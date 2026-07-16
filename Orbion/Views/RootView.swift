@@ -11,6 +11,7 @@ import AppKit
 enum SidebarSelection: Hashable {
     case dashboard
     case research
+    case charts
     case app(UUID)
 }
 
@@ -28,17 +29,30 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if let settings, !settings.onboardingCompleted {
-                OnboardingView()
+            if let settings {
+                if !settings.onboardingCompleted {
+                    OnboardingView()
+                } else {
+                    mainSplitView
+                }
             } else {
-                mainSplitView
+                ProgressView("Preparing Orbion…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task {
             // Ensure settings row exists.
-            _ = UserSettingsRepository.current(in: context)
+            let currentSettings = UserSettingsRepository.current(in: context)
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-ui-test-seed-charts") {
+                currentSettings.onboardingCompleted = true
+                try? UITestSeed.populateCharts(in: context)
+            }
+            #endif
             // Ask for notification permission once.
-            await NotificationManager.shared.requestAuthorizationIfNeeded()
+            if !ProcessInfo.processInfo.arguments.contains("-ui-testing") {
+                await NotificationManager.shared.requestAuthorizationIfNeeded()
+            }
             // Auto-sync on launch when there's at least one app and the last
             // sync is older than 2 hours. Keeps re-opens cheap, fresh data
             // available without a manual click.
@@ -136,7 +150,7 @@ struct RootView: View {
 
         var parts: [String] = []
         if keywords > 0 { parts.append("\(keywords) keyword\(keywords == 1 ? "" : "s")") }
-        if rankings > 0 { parts.append("\(rankings.formatted()) ranking\(rankings == 1 ? "" : "s")") }
+        if rankings > 0 { parts.append("\(rankings.formatted()) position observation\(rankings == 1 ? "" : "s")") }
         if competitors > 0 { parts.append("\(competitors) competitor\(competitors == 1 ? "" : "s")") }
         if reviews > 0 { parts.append("\(reviews.formatted()) review\(reviews == 1 ? "" : "s")") }
         if snapshots > 0 { parts.append("\(snapshots) metadata snapshot\(snapshots == 1 ? "" : "s")") }
@@ -203,7 +217,7 @@ private struct Sidebar: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.caption)
-                Text("Sync failed")
+                Text(progress.hasIssues ? "Sync completed with issues" : "Sync failed")
                     .font(.caption.weight(.semibold))
                 Spacer()
                 Button {
@@ -267,6 +281,10 @@ private struct Sidebar: View {
                 Label("Research", systemImage: "magnifyingglass")
                     .symbolRenderingMode(.hierarchical)
                     .tag(SidebarSelection.research)
+                Label("Apple Charts", systemImage: "chart.bar.xaxis")
+                    .symbolRenderingMode(.hierarchical)
+                    .accessibilityIdentifier("sidebar.charts")
+                    .tag(SidebarSelection.charts)
             }
 
             Section("Apps") {
@@ -326,6 +344,8 @@ private struct DetailContainer: View {
             DashboardView(apps: apps)
         case .research:
             ResearchView()
+        case .charts:
+            AppleChartsView()
         case .app(let id):
             if let app = apps.first(where: { $0.id == id }) {
                 AppDetailView(app: app)

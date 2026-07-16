@@ -36,6 +36,9 @@ enum ReviewKeywordExtractor {
     private static let maxReviewsPerCall = 60
 
     static func extract(forApp app: TrackedApp) async throws -> [ReviewKeywordCandidate] {
+        guard app.ownershipStatus.permitsReviewCollection else {
+            throw ReviewAccessError.ownershipNotConfirmed
+        }
         guard #available(macOS 26, *) else {
             throw ExtractError.unavailable(reason: "Requires macOS 26.")
         }

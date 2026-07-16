@@ -1,6 +1,22 @@
 import Foundation
 import SwiftData
 
+enum AppOwnershipStatus: String, Codable, CaseIterable, Sendable {
+    case unverified
+    case userConfirmed = "user_confirmed"
+    case appStoreConnectVerified = "app_store_connect_verified"
+
+    var permitsReviewCollection: Bool { self != .unverified }
+
+    var displayName: String {
+        switch self {
+        case .unverified: "Not confirmed"
+        case .userConfirmed: "Confirmed by you"
+        case .appStoreConnectVerified: "Verified with App Store Connect"
+        }
+    }
+}
+
 @Model
 final class TrackedApp {
     @Attribute(.unique) var id: UUID
@@ -19,6 +35,7 @@ final class TrackedApp {
     var ratingCount: Int?
     var version: String?
     var country: String
+    var ownershipStatusRaw: String = AppOwnershipStatus.unverified.rawValue
     var rawJSON: Data?
     var createdAt: Date
     var updatedAt: Date
@@ -50,6 +67,11 @@ final class TrackedApp {
     @Relationship(deleteRule: .cascade, inverse: \PendingMetadataChange.app)
     var pendingChanges: [PendingMetadataChange] = []
 
+    var ownershipStatus: AppOwnershipStatus {
+        get { AppOwnershipStatus(rawValue: ownershipStatusRaw) ?? .unverified }
+        set { ownershipStatusRaw = newValue.rawValue }
+    }
+
     init(
         id: UUID = UUID(),
         appStoreId: String,
@@ -67,6 +89,7 @@ final class TrackedApp {
         ratingCount: Int? = nil,
         version: String? = nil,
         country: String,
+        ownershipStatus: AppOwnershipStatus = .unverified,
         rawJSON: Data? = nil,
         createdAt: Date = .now,
         updatedAt: Date = .now
@@ -87,6 +110,7 @@ final class TrackedApp {
         self.ratingCount = ratingCount
         self.version = version
         self.country = country
+        self.ownershipStatusRaw = ownershipStatus.rawValue
         self.rawJSON = rawJSON
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -117,7 +141,7 @@ extension TrackedApp {
         let rankingDays = Set(rankings.map { Calendar.current.startOfDay(for: $0.checkedAt) }).count
         var missing: [String] = []
         if activeKeywords < 3 { missing.append("at least 3 active keywords (have \(activeKeywords))") }
-        if rankingDays < 2 { missing.append("2 days of rank data (have \(rankingDays))") }
+        if rankingDays < 2 { missing.append("2 days of observed-position data (have \(rankingDays))") }
         if activeCompetitors < 3 { missing.append("3 competitors (have \(activeCompetitors))") }
         return WeeklyPlanEligibility(canGenerate: missing.isEmpty, missing: missing)
     }

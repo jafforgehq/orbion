@@ -50,22 +50,22 @@ struct KeywordDetailView: View {
             }
             .disabled(checking)
         }
-        .alert("Couldn't check rank", isPresented: Binding(get: { errorMessage != nil }, set: { _ in errorMessage = nil })) {
+        .alert("Couldn't check observed position", isPresented: Binding(get: { errorMessage != nil }, set: { _ in errorMessage = nil })) {
             Button("OK", role: .cancel) { }
         } message: { Text(errorMessage ?? "") }
     }
 
     private var demandSourcesCard: some View {
-        let providers: [PopularityProvider] = [.orbionDemandIndex]
+        let providers: [PopularityProvider] = [.serpCompetitionSignal]
         let rows: [(provider: PopularityProvider, sample: KeywordPopularity?)] = providers.map { p in
             let sample = keyword.popularitySamples
-                .filter { $0.providerRaw == p.rawValue }
+                .filter { $0.provider == p }
                 .max(by: { $0.fetchedAt < $1.fetchedAt })
             return (p, sample)
         }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("Demand").font(.headline)
+                Text("SERP competition signal").font(.headline)
                 Text("SERP-derived signal scored 0-100")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -112,7 +112,8 @@ struct KeywordDetailView: View {
 
     private func providerDescription(_ provider: PopularityProvider) -> String {
         switch provider {
-        case .orbionDemandIndex: return "Derived from SERP characteristics: result count, ratings, recency. Free, country-agnostic. Refreshes daily."
+        case .serpCompetitionSignal:
+            return "Calculated from this keyword's observed Apple Search results: result depth, rating counts, and title-match concentration. It is not search volume, market demand, or revenue."
         }
     }
 
@@ -146,8 +147,13 @@ struct KeywordDetailView: View {
             .sorted { $0.checkedAt < $1.checkedAt }
 
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Rank trend")
+            Text("Observed position trend")
                 .font(.headline)
+            if let latest = points.last {
+                Text("Apple Search response last observed \(latest.checkedAt.formatted(date: .abbreviated, time: .shortened)) in \(keyword.country.uppercased()).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if points.isEmpty {
                 ContentUnavailableView("No data in range",
                                        systemImage: "chart.xyaxis.line",
@@ -159,21 +165,21 @@ struct KeywordDetailView: View {
                         if let pos = ranking.position {
                             LineMark(
                                 x: .value("Date", ranking.checkedAt),
-                                y: .value("Rank", pos)
+                                y: .value("Observed position", pos)
                             )
                             .interpolationMethod(.catmullRom)
                             .foregroundStyle(.tint)
 
                             PointMark(
                                 x: .value("Date", ranking.checkedAt),
-                                y: .value("Rank", pos)
+                                y: .value("Observed position", pos)
                             )
                             .foregroundStyle(.tint)
                         }
                     }
                 }
                 .chartYScale(domain: .automatic(includesZero: false, reversed: true))
-                .chartYAxisLabel("Rank (lower is better)")
+                .chartYAxisLabel("Observed position (lower is earlier in the response)")
                 .frame(height: 240)
             }
         }

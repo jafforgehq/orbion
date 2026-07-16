@@ -26,6 +26,9 @@ enum ReviewReplyDrafter {
     /// Returns a single suggested reply string. Throws if Foundation Models is
     /// not available (the caller should hide the button or show an alert).
     static func draft(for review: Review, app: TrackedApp) async throws -> String {
+        guard app.ownershipStatus.permitsReviewCollection else {
+            throw ReviewAccessError.ownershipNotConfirmed
+        }
         guard #available(macOS 26, *) else {
             throw DrafterError.unavailable(reason: "Requires macOS 26.")
         }

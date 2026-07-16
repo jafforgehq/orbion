@@ -269,7 +269,7 @@ struct FMReviewKeyword: Sendable {
 @available(macOS 26, *)
 @Generable
 struct FMResearchInsights: Sendable {
-    @Guide(description: "5-8 long-tail keyword variants the user could realistically rank for given the SERP. Each keyword 2-5 words, lowercase, distinct from the original. Avoid generic words alone.")
+    @Guide(description: "5-8 long-tail keyword variants worth investigating from the observed Apple Search response. Each keyword 2-5 words, lowercase, distinct from the original. Do not claim demand or future ranking. Avoid generic words alone.")
     let longTailVariants: [FMLongTailVariant]
 
     @Guide(description: "2-3 sentences identifying positioning angles the top 10 isn't covering. Concrete and specific (e.g., 'no app targets short 5-min sessions for ADHD users'). Not generic encouragement.")
@@ -288,7 +288,7 @@ struct FMLongTailVariant: Sendable {
 @available(macOS 26, *)
 @Generable
 struct FMSignalNarrative: Sendable {
-    @Guide(description: "A 2-3 sentence narrative that summarizes today's most important rank movements like a news brief. Reference specific keywords, ranks, and 7-day context. No generic encouragement.")
+    @Guide(description: "A 2-3 sentence narrative that summarizes today's most important observed Apple Search position movements like a news brief. Reference specific keywords, time-stamped positions, and 7-day context. No generic encouragement.")
     let narrative: String
 }
 

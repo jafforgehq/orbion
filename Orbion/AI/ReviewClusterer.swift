@@ -40,10 +40,19 @@ final class ReviewClusterer {
     ]
 
     func clusterIfNeeded(forApp app: TrackedApp, in context: ModelContext) async throws {
+        guard app.ownershipStatus.permitsReviewCollection else {
+            throw ReviewAccessError.ownershipNotConfirmed
+        }
         try await cluster(reviews: app.reviews, app: app, competitor: nil, in: context)
     }
 
     func cluster(reviews: [Review], app: TrackedApp?, competitor: Competitor?, in context: ModelContext) async throws {
+        if competitor != nil {
+            throw ReviewAccessError.competitorReviewAnalysisUnavailable
+        }
+        if let app, !app.ownershipStatus.permitsReviewCollection {
+            throw ReviewAccessError.ownershipNotConfirmed
+        }
         guard reviews.count >= 5 else { return }
 
         // Wipe existing themes for this owner.

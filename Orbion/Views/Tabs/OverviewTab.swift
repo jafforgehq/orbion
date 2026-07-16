@@ -196,7 +196,7 @@ struct OverviewTab: View {
     private var recentMovements: some View {
         let movements = topMovements()
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Recent rank movements").font(.headline)
+            Text("Recent observed-position movements").font(.headline)
             if movements.isEmpty {
                 Text("No movement data yet - sync once to see deltas.")
                     .foregroundStyle(.secondary)

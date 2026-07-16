@@ -19,5 +19,7 @@ enum OrbionSchema {
         UserSettings.self,
         KeywordResearchSnapshot.self,
         PendingMetadataChange.self,
+        AppleChartSnapshot.self,
+        AppleChartEntry.self,
     ]
 }

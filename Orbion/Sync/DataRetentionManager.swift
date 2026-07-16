@@ -1,0 +1,82 @@
+//
+//  DataRetentionManager.swift
+//  Orbion
+//
+//  Keeps normalized historical observations while bounding the raw response,
+//  review, and generated-text data that can be more sensitive to retain.
+//
+
+import Foundation
+import SwiftData
+
+@MainActor
+enum DataRetentionManager {
+    struct Summary: Equatable {
+        var rawPayloadsCleared = 0
+        var reviewsDeleted = 0
+        var aiLogsDeleted = 0
+
+        var hasChanges: Bool {
+            rawPayloadsCleared > 0 || reviewsDeleted > 0 || aiLogsDeleted > 0
+        }
+    }
+
+    static func payload(_ raw: Data, settings: UserSettings) -> Data? {
+        settings.retainRawSourcePayloads ? raw : nil
+    }
+
+    @discardableResult
+    static func prune(in context: ModelContext, settings: UserSettings, now: Date = .now) -> Summary {
+        var summary = Summary()
+
+        let rawCutoff = now.addingTimeInterval(-Double(max(0, settings.rawPayloadRetentionDays)) * 86_400)
+        let retainPayloads = settings.retainRawSourcePayloads
+
+        let apps = (try? context.fetch(FetchDescriptor<TrackedApp>())) ?? []
+        // The top-level payload is captured on import; `updatedAt` changes for
+        // normalized metadata refreshes and is not the age of this raw data.
+        for app in apps where app.rawJSON != nil && (!retainPayloads || app.createdAt < rawCutoff) {
+            app.rawJSON = nil
+            summary.rawPayloadsCleared += 1
+        }
+
+        let metadata = (try? context.fetch(FetchDescriptor<AppMetadataSnapshot>())) ?? []
+        for snapshot in metadata where snapshot.rawJSON != nil && (!retainPayloads || snapshot.fetchedAt < rawCutoff) {
+            snapshot.rawJSON = nil
+            summary.rawPayloadsCleared += 1
+        }
+
+        let serp = (try? context.fetch(FetchDescriptor<SerpSnapshot>())) ?? []
+        for snapshot in serp where snapshot.rawJSON != nil && (!retainPayloads || snapshot.fetchedAt < rawCutoff) {
+            snapshot.rawJSON = nil
+            summary.rawPayloadsCleared += 1
+        }
+
+        let charts = (try? context.fetch(FetchDescriptor<AppleChartSnapshot>())) ?? []
+        for snapshot in charts where snapshot.rawJSON != nil && (!retainPayloads || snapshot.fetchedAt < rawCutoff) {
+            snapshot.rawJSON = nil
+            summary.rawPayloadsCleared += 1
+        }
+
+        if settings.reviewRetentionDays > 0 {
+            let cutoff = now.addingTimeInterval(-Double(settings.reviewRetentionDays) * 86_400)
+            let reviews = (try? context.fetch(FetchDescriptor<Review>())) ?? []
+            for review in reviews where review.submittedAt < cutoff {
+                context.delete(review)
+                summary.reviewsDeleted += 1
+            }
+        }
+
+        if settings.aiGenerationRetentionDays > 0 {
+            let cutoff = now.addingTimeInterval(-Double(settings.aiGenerationRetentionDays) * 86_400)
+            let logs = (try? context.fetch(FetchDescriptor<AIGenerationLog>())) ?? []
+            for log in logs where log.createdAt < cutoff {
+                context.delete(log)
+                summary.aiLogsDeleted += 1
+            }
+        }
+
+        if summary.hasChanges { try? context.save() }
+        return summary
+    }
+}

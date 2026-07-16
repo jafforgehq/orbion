@@ -17,18 +17,15 @@ actor iTunesLookupClient {
         self.session = session
     }
 
-    /// Looks up an app by its App Store ID in the given country, with a fallback to `us` if empty.
+    /// Looks up an app by its App Store ID in the requested country.
+    ///
+    /// A listing that is unavailable in that storefront is intentionally not
+    /// substituted with a US response. A fallback would make storefront
+    /// comparisons look more complete than they are.
     /// Returns both the parsed `ItunesAppResult` and the raw payload so callers can persist `rawJSON`.
     func lookup(appStoreId: String, country: String = "us") async throws -> (result: ItunesAppResult, raw: Data) {
-        if let direct = try await fetch(id: appStoreId, country: country) {
-            return direct
-        }
-        if country.lowercased() != "us" {
-            if let fallback = try await fetch(id: appStoreId, country: "us") {
-                return fallback
-            }
-        }
-        throw ItunesError.notFound(appStoreId: appStoreId)
+        if let direct = try await fetch(id: appStoreId, country: country) { return direct }
+        throw ItunesError.notFound(appStoreId: appStoreId, country: country)
     }
 
     private func fetch(id: String, country: String) async throws -> (ItunesAppResult, Data)? {
@@ -43,7 +40,7 @@ actor iTunesLookupClient {
 
         let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await AppleRequestRetry.data(for: request, session: session)
         } catch {
             throw ItunesError.network(underlying: error)
         }

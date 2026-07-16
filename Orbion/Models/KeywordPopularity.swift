@@ -2,17 +2,17 @@ import Foundation
 import SwiftData
 
 enum PopularityProvider: String, Codable, CaseIterable, Sendable {
-    case orbionDemandIndex = "orbion_demand_index"
+    case serpCompetitionSignal = "orbion_serp_competition_signal"
 
     var displayName: String {
         switch self {
-        case .orbionDemandIndex: return "Orbion Demand Index"
+        case .serpCompetitionSignal: return "SERP Competition Signal"
         }
     }
 
     var shortBadge: String {
         switch self {
-        case .orbionDemandIndex: return "DI"
+        case .serpCompetitionSignal: return "SERP"
         }
     }
 }
@@ -31,7 +31,12 @@ final class KeywordPopularity {
     var trackedKeyword: TrackedKeyword?
 
     var provider: PopularityProvider {
-        get { PopularityProvider(rawValue: providerRaw) ?? .orbionDemandIndex }
+        get {
+            // Keep existing local history readable after the public label was
+            // corrected. It was never Apple demand or search-volume data.
+            if providerRaw == "orbion_demand_index" { return .serpCompetitionSignal }
+            return PopularityProvider(rawValue: providerRaw) ?? .serpCompetitionSignal
+        }
         set { providerRaw = newValue.rawValue }
     }
 
@@ -43,7 +48,7 @@ final class KeywordPopularity {
         bidLow: Decimal? = nil,
         bidHigh: Decimal? = nil,
         fetchedAt: Date = .now,
-        provider: PopularityProvider = .orbionDemandIndex,
+        provider: PopularityProvider = .serpCompetitionSignal,
         trackedKeyword: TrackedKeyword? = nil
     ) {
         self.id = id

@@ -38,7 +38,7 @@ actor iTunesSearchClient {
 
         let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await AppleRequestRetry.data(for: request, session: session)
         } catch {
             throw ItunesError.network(underlying: error)
         }

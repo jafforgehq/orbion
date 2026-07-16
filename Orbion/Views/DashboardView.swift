@@ -8,6 +8,7 @@ import SwiftData
 
 struct DashboardView: View {
     @Environment(\.modelContext) private var context
+    @Query private var settingsArr: [UserSettings]
     let apps: [TrackedApp]
 
     /// Reading the @Observable SyncProgress directly here makes SwiftUI
@@ -76,7 +77,7 @@ struct DashboardView: View {
                 featureRow(
                     icon: "magnifyingglass",
                     title: "Find - research a market in 30 seconds",
-                    body: "Type any keyword, get a verdict (wide_open / workable / saturated / brutal) with cross-market comparison and long-tail variants."
+                    body: "Type any keyword to compare observed Apple Search responses across storefronts and investigate long-tail variants."
                 )
                 featureRow(
                     icon: "sparkles",
@@ -86,7 +87,7 @@ struct DashboardView: View {
                 featureRow(
                     icon: "checkmark.seal.fill",
                     title: "Prove - see whether the rewrite worked",
-                    body: "Orbion tracks rank deltas after you ship and tells you which rewrites moved your ranks. No other ASO tool does this."
+                    body: "Orbion compares time-stamped Apple Search positions after you ship and shows which rewrites coincided with movement."
                 )
             }
             .padding(20)
@@ -159,7 +160,7 @@ struct DashboardView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text("Today's movements").font(.headline)
             if movements.isEmpty {
-                Text("No rank movement to report yet - sync once to populate trend data.")
+                Text("No observed-position movement to report yet - sync once to populate trend data.")
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(movements, id: \.id) { row in
@@ -180,7 +181,8 @@ struct DashboardView: View {
     }
 
     private var syncCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let settings = settingsArr.first
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -192,14 +194,17 @@ struct DashboardView: View {
                     if progress.isRunning, let step = progress.currentStep {
                         Text("\(step.rawValue)…")
                             .foregroundStyle(.secondary)
-                    } else if let last = progress.lastCompletedAt {
-                        Text("Last synced \(last.formatted(.relative(presentation: .named)))")
+                    } else if let last = settings?.lastSyncedAt {
+                        Text("Last complete collection \(last.formatted(.relative(presentation: .named)))")
+                            .foregroundStyle(.secondary)
+                    } else if let attempt = settings?.lastSyncAttemptAt {
+                        Text("Last attempt \(attempt.formatted(.relative(presentation: .named))); no complete collection yet")
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("Not synced yet").foregroundStyle(.secondary)
+                        Text("No complete collection yet").foregroundStyle(.secondary)
                     }
-                    if let err = progress.lastError {
-                        Text(err).font(.caption).foregroundStyle(.red).lineLimit(2)
+                    if let issue = progress.lastError ?? settings?.lastSyncIssueSummary {
+                        Text(issue).font(.caption).foregroundStyle(.orange).lineLimit(2)
                     }
                 }
                 Spacer()

@@ -3,7 +3,8 @@
 //  Orbion
 //
 //  Builds a CSV string of all tracked keywords across every TrackedApp:
-//  app, keyword, country, status, latest rank, demand index, last checked, 7d delta.
+//  app, keyword, country, status, latest observed position, SERP competition
+//  signal, last observed, and 7d position change.
 //
 
 import Foundation
@@ -17,7 +18,7 @@ enum KeywordCSVExport {
         )
         let keywords = (try? context.fetch(descriptor)) ?? []
         var lines: [String] = []
-        lines.append("app,keyword,country,status,latest_rank,demand_index,last_checked,7d_delta")
+        lines.append("app,keyword,country,status,latest_observed_position,serp_competition_signal,last_observed_at,7d_position_change")
         let cutoff = Date().addingTimeInterval(-7 * 86_400)
         for kw in keywords where kw.status != .deleted {
             let app = kw.app?.name ?? ""
@@ -26,9 +27,9 @@ enum KeywordCSVExport {
             let latestRank = latest?.position.map(String.init) ?? ""
             let lastChecked = latest.map { ISO8601DateFormatter().string(from: $0.checkedAt) } ?? ""
 
-            let demandIndex: String = {
+            let serpCompetitionSignal: String = {
                 guard let score = kw.popularitySamples
-                    .filter({ $0.providerRaw == PopularityProvider.orbionDemandIndex.rawValue })
+                    .filter({ $0.provider == .serpCompetitionSignal })
                     .max(by: { $0.fetchedAt < $1.fetchedAt })?
                     .popularityScore else { return "" }
                 return String(score)
@@ -46,7 +47,7 @@ enum KeywordCSVExport {
                 kw.country,
                 kw.status.rawValue,
                 latestRank,
-                demandIndex,
+                serpCompetitionSignal,
                 lastChecked,
                 delta,
             ].joined(separator: ","))

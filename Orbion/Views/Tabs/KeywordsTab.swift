@@ -42,8 +42,10 @@ struct KeywordsTab: View {
                     Divider()
                     gapsPanel
                 }
-                Divider()
-                reviewSuggestionsPanel
+                if app.ownershipStatus.permitsReviewCollection {
+                    Divider()
+                    reviewSuggestionsPanel
+                }
             }
             .navigationDestination(for: UUID.self) { id in
                 if let kw = app.trackedKeywords.first(where: { $0.id == id }) {
@@ -269,6 +271,10 @@ struct KeywordsTab: View {
     }
 
     private func loadReviewSuggestions() async {
+        guard app.ownershipStatus.permitsReviewCollection else {
+            reviewSuggestError = ReviewAccessError.ownershipNotConfirmed.localizedDescription
+            return
+        }
         loadingReviewSuggestions = true
         defer { loadingReviewSuggestions = false }
         do {
@@ -310,7 +316,7 @@ struct KeywordsTab: View {
             if activeKeywords.isEmpty {
                 ContentUnavailableView("No keywords yet",
                                        systemImage: "key",
-                                       description: Text("Add a keyword above to start tracking its rank for this app."))
+                                       description: Text("Add a keyword above to start observing its position in Apple Search responses for this app."))
             } else {
                 Table(activeKeywords) {
                     TableColumn("Keyword") { kw in
@@ -328,17 +334,18 @@ struct KeywordsTab: View {
                         Text("\(Countries.flag(for: kw.country)) \(kw.country.uppercased())")
                     }
                     .width(70)
-                    TableColumn("Rank") { kw in
+                    TableColumn("Observed position") { kw in
                         Text(latestRankText(for: kw))
                             .font(.system(.body, design: .monospaced))
                             .contentTransition(.numericText())
+                            .help(latestPositionHelp(for: kw))
                     }
                     .width(70)
                     TableColumn("7d Δ") { kw in
                         deltaPill(for: kw)
                     }
                     .width(60)
-                    TableColumn("Demand") { kw in
+                    TableColumn("SERP signal") { kw in
                         popularityCell(for: kw)
                     }
                     .width(170)
@@ -376,7 +383,7 @@ struct KeywordsTab: View {
                     Image(systemName: "arrow.clockwise")
                 }
             }
-            .help("Check rank now")
+            .help("Check observed position now")
             .buttonStyle(.borderless)
 
             Button {
@@ -404,6 +411,13 @@ struct KeywordsTab: View {
         return "-"
     }
 
+    private func latestPositionHelp(for kw: TrackedKeyword) -> String {
+        guard let latest = kw.rankings.sorted(by: { $0.checkedAt > $1.checkedAt }).first else {
+            return "No Apple Search response has been observed for this keyword yet."
+        }
+        return "Observed in an Apple Search response for \(kw.country.uppercased()) on \(latest.checkedAt.formatted(date: .abbreviated, time: .shortened)). Lower positions appear earlier in that response."
+    }
+
     private func lastCheckedText(for kw: TrackedKeyword) -> String {
         let sorted = kw.rankings.sorted { $0.checkedAt > $1.checkedAt }
         guard let latest = sorted.first else { return "Never" }
@@ -412,10 +426,10 @@ struct KeywordsTab: View {
 
     @ViewBuilder
     private func popularityCell(for kw: TrackedKeyword) -> some View {
-        let providers: [PopularityProvider] = [.orbionDemandIndex]
+        let providers: [PopularityProvider] = [.serpCompetitionSignal]
         let samples: [(PopularityProvider, KeywordPopularity)] = providers.compactMap { provider in
             guard let s = kw.popularitySamples
-                .filter({ $0.providerRaw == provider.rawValue })
+                .filter({ $0.provider == provider })
                 .max(by: { $0.fetchedAt < $1.fetchedAt })
             else { return nil }
             return (provider, s)
