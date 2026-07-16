@@ -8,19 +8,24 @@ struct KeywordsKPIStrip: View {
 
     var body: some View {
         let m = Self.metrics(for: app)
-        HStack(spacing: 10) {
-            kpiCard(
-                title: "Best rank",
-                value: m.bestRank.map { "#\($0)" } ?? "—",
-                subtitle: m.bestRankKeyword ?? "no rankings yet"
-            )
-            kpiCard(
-                title: "Median rank",
-                value: m.medianRank.map { "#\($0)" } ?? "—",
-                subtitle: "\(m.rankedCount) of \(m.totalCount) ranked"
-            )
-            distributionCard(m.distribution)
-            movementCard(m.movement)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Positions are observed in Apple Search responses for each keyword and storefront; lower appears earlier in a response.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                kpiCard(
+                    title: "Best observed position",
+                    value: m.bestRank.map { "#\($0)" } ?? "—",
+                    subtitle: m.bestRankKeyword ?? "no observations yet"
+                )
+                kpiCard(
+                    title: "Median observed position",
+                    value: m.medianRank.map { "#\($0)" } ?? "—",
+                    subtitle: "\(m.rankedCount) of \(m.totalCount) found in responses"
+                )
+                distributionCard(m.distribution)
+                movementCard(m.movement)
+            }
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
@@ -60,7 +65,7 @@ struct KeywordsKPIStrip: View {
                 stackedBar(d)
                     .frame(height: 4)
             } else {
-                Text("No rankings yet")
+                Text("No observed positions yet")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }

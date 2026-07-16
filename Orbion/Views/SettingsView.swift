@@ -18,8 +18,59 @@ struct SettingsView: View {
                 .tabItem { Label("App Store Connect", systemImage: "key.fill") }
             DataSettingsTab()
                 .tabItem { Label("Data", systemImage: "internaldrive") }
+            PrivacyAndSourcesTab()
+                .tabItem { Label("Privacy", systemImage: "hand.raised") }
         }
         .frame(width: 560, height: 460)
+    }
+}
+
+private struct PrivacyAndSourcesTab: View {
+    var body: some View {
+        Form {
+            Section("Privacy") {
+                Text("Orbion stores tracked apps, observations, reviews for apps you confirm you manage, and AI outputs locally on this Mac. Apple Foundation Models run on-device. Orbion does not operate an account, analytics, advertising, or cloud synchronization service.")
+                    .font(.callout)
+                Text("You control retention in Data settings and can delete all locally stored Orbion data at any time.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Apple data sources") {
+                sourceRow(
+                    "Search and Lookup",
+                    detail: "Live App Store catalog responses from Apple’s iTunes Search API. Search positions are recorded with storefront and time.",
+                    url: URL(string: "https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/")!
+                )
+                sourceRow(
+                    "Official charts",
+                    detail: "Top Free and Top Paid positions returned by Apple Marketing Tools RSS. Orbion preserves Apple’s order and keeps time-stamped history locally for movement, tracked-app alerts, comparisons, and exports.",
+                    url: URL(string: "https://rss.marketingtools.apple.com/")!
+                )
+                sourceRow(
+                    "Your app metadata",
+                    detail: "Optional App Store Connect access uses credentials stored in Keychain and only reads apps available to that account.",
+                    url: URL(string: "https://developer.apple.com/documentation/appstoreconnectapi")!
+                )
+            }
+
+            Section("Independent product") {
+                Text("Orbion is an independent product and is not affiliated with, sponsored by, or endorsed by Apple Inc. Apple, App Store, and related marks are trademarks of Apple Inc.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func sourceRow(_ title: String, detail: String, url: URL) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Link(title, destination: url)
+                .font(.callout.weight(.medium))
+            Text(detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -254,18 +305,94 @@ private struct StatusRow: View {
 
 private struct DataSettingsTab: View {
     @Environment(\.modelContext) private var context
+    @Query private var settingsArr: [UserSettings]
     @State private var confirmDelete = false
+    @State private var cleanupSummary: String?
 
     var body: some View {
         Form {
             Section("Sync") {
-                if let lastSync = SyncCoordinator.shared.progress.lastCompletedAt {
-                    LabeledContent("Last sync", value: lastSync.formatted(date: .abbreviated, time: .shortened))
+                if let lastSync = settingsArr.first?.lastSyncedAt {
+                    LabeledContent("Last complete collection", value: lastSync.formatted(date: .abbreviated, time: .shortened))
                 } else {
-                    LabeledContent("Last sync", value: "Never")
+                    LabeledContent("Last complete collection", value: "Never")
                 }
+                if let attempt = settingsArr.first?.lastSyncAttemptAt {
+                    LabeledContent("Last attempt", value: attempt.formatted(date: .abbreviated, time: .shortened))
+                }
+                if let issue = settingsArr.first?.lastSyncIssueSummary {
+                    Text(issue)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+                Text("Orbion refreshes while it is open. It does not collect data in the background when the app is closed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Button("Sync Now") {
                     Task { await SyncCoordinator.shared.runDailyRefresh(context: context) }
+                }
+            }
+
+            if let settings = settingsArr.first {
+                Section("Local data retention") {
+                    Toggle("Keep raw Apple response payloads", isOn: Binding(
+                        get: { settings.retainRawSourcePayloads },
+                        set: { value in
+                            try? UserSettingsRepository.update(in: context) { $0.retainRawSourcePayloads = value }
+                            applyRetention(settings)
+                        }
+                    ))
+                    Text("Normalized app and position history remains available. Raw source payloads are only needed for troubleshooting.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Picker("Raw payloads", selection: Binding(
+                        get: { settings.rawPayloadRetentionDays },
+                        set: { value in
+                            try? UserSettingsRepository.update(in: context) { $0.rawPayloadRetentionDays = value }
+                            applyRetention(settings)
+                        }
+                    )) {
+                        Text("30 days").tag(30)
+                        Text("90 days").tag(90)
+                        Text("1 year").tag(365)
+                    }
+                    .disabled(!settings.retainRawSourcePayloads)
+
+                    Picker("Reviews", selection: Binding(
+                        get: { settings.reviewRetentionDays },
+                        set: { value in
+                            try? UserSettingsRepository.update(in: context) { $0.reviewRetentionDays = value }
+                            applyRetention(settings)
+                        }
+                    )) {
+                        Text("90 days").tag(90)
+                        Text("1 year").tag(365)
+                        Text("Keep indefinitely").tag(0)
+                    }
+
+                    Picker("AI inputs and outputs", selection: Binding(
+                        get: { settings.aiGenerationRetentionDays },
+                        set: { value in
+                            try? UserSettingsRepository.update(in: context) { $0.aiGenerationRetentionDays = value }
+                            applyRetention(settings)
+                        }
+                    )) {
+                        Text("30 days").tag(30)
+                        Text("90 days").tag(90)
+                        Text("1 year").tag(365)
+                        Text("Keep indefinitely").tag(0)
+                    }
+                    Text("Controls how long locally saved AI generation inputs and outputs remain on this Mac.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Button("Apply retention now") { applyRetention(settings) }
+                    if let cleanupSummary {
+                        Text(cleanupSummary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -277,7 +404,7 @@ private struct DataSettingsTab: View {
                     Button("Delete", role: .destructive) { deleteAll() }
                     Button("Cancel", role: .cancel) { }
                 } message: {
-                    Text("This removes every tracked app, keyword, ranking, review, and report. Cannot be undone.")
+                    Text("This removes every tracked app, keyword, search and chart observation, review, and report. Cannot be undone.")
                 }
             }
         }
@@ -296,6 +423,8 @@ private struct DataSettingsTab: View {
         deleteAllFetched(ReviewTheme.self)
         deleteAllFetched(Review.self)
         deleteAllFetched(AppMetadataSnapshot.self)
+        deleteAllFetched(AppleChartEntry.self)
+        deleteAllFetched(AppleChartSnapshot.self)
         deleteAllFetched(SerpResult.self)
         deleteAllFetched(SerpSnapshot.self)
         deleteAllFetched(CompetitorKeywordOverlap.self)
@@ -306,6 +435,13 @@ private struct DataSettingsTab: View {
         deleteAllFetched(TrackedApp.self)
         // UserSettings is the singleton - keep it.
         try? context.save()
+    }
+
+    private func applyRetention(_ settings: UserSettings) {
+        let summary = DataRetentionManager.prune(in: context, settings: settings)
+        cleanupSummary = summary.hasChanges
+            ? "Cleared \(summary.rawPayloadsCleared) raw payload(s), deleted \(summary.reviewsDeleted) review(s), and deleted \(summary.aiLogsDeleted) AI log(s)."
+            : "Nothing needed cleanup."
     }
 
     private func deleteAllFetched<T: PersistentModel>(_ type: T.Type) {

@@ -15,10 +15,10 @@ enum ResearchVerdict: String, Codable, CaseIterable, Sendable {
 
     var displayName: String {
         switch self {
-        case .wideOpen: return "Wide open"
-        case .workable: return "Workable"
-        case .saturated: return "Saturated"
-        case .brutal: return "Brutal"
+        case .wideOpen: return "Sparse results"
+        case .workable: return "Mixed results"
+        case .saturated: return "Crowded results"
+        case .brutal: return "Highly crowded"
         }
     }
 }
@@ -154,24 +154,24 @@ enum KeywordResearchAnalyzer {
         -> (ResearchVerdict, String)
     {
         if resultCount == 0 {
-            return (.wideOpen, "No results returned - keyword has essentially no targeting from any app.")
+            return (.wideOpen, "No apps were returned in this observed Search response. This does not establish demand or the absence of competitors.")
         }
         if let avg = top10Avg, avg > 100_000 {
             return (
                 .brutal,
-                "Top 10 averages \(formatCount(avg)) ratings - incumbents are entrenched. Pick a long-tail variant instead."
+                "The top 10 returned apps average \(formatCount(avg)) ratings. This is a crowded-result signal, not a market-size estimate."
             )
         }
         if let avg = top10Avg, avg > 10_000, titleMatch >= 0.5 {
             return (
                 .saturated,
-                "Top 10 averages \(formatCount(avg)) ratings and \(Int((titleMatch * 100).rounded()))% explicitly target this term in their title. Hard to break in without scale."
+                "The top 10 returned apps average \(formatCount(avg)) ratings and \(Int((titleMatch * 100).rounded()))% contain this term in their title."
             )
         }
         if let avg = top10Avg, avg < 1_000, titleMatch < 0.5 {
             return (
                 .wideOpen,
-                "Top 10 averages only \(formatCount(avg)) ratings and few apps target this term in their title. Real opportunity if the keyword has demand."
+                "The top 10 returned apps average \(formatCount(avg)) ratings and few contain this term in their title. More observation is needed before drawing a market conclusion."
             )
         }
         var reasons: [String] = []
@@ -180,7 +180,7 @@ enum KeywordResearchAnalyzer {
         }
         reasons.append("\(Int((titleMatch * 100).rounded()))% title-match")
         reasons.append(concentration > 0.4 ? "a few apps dominate the SERP" : "the SERP is fragmented")
-        return (.workable, "\(reasons.joined(separator: ", ")). Possible, but you'll need a sharp angle.")
+        return (.workable, "\(reasons.joined(separator: ", ")). This is a Search-result summary, not a demand or profitability assessment.")
     }
 
     private static func avg(_ nums: [Double]) -> Double? {

@@ -22,6 +22,7 @@ struct ResearchView: View {
     @State private var mode: ResearchMode = .singleCountry
     @State private var loading = false
     @State private var result: KeywordResearchResult?
+    @State private var observedAt: Date?
     @State private var crossMarketResults: [KeywordResearchResult] = []
     @State private var errorMessage: String?
     @State private var insight: ResearchInsight?
@@ -68,12 +69,12 @@ struct ResearchView: View {
         } else if let result {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Verdict header + stats sit at top - fast read of the
-                    // hard truth ("Brutal - 338k avg ratings").
-                    ResearchResultView(result: result, layout: .topOnly)
+                    // Search-response summary plus its inputs. These are
+                    // observations, not a market-demand conclusion.
+                    ResearchResultView(result: result, observedAt: observedAt, layout: .topOnly)
                     // The action card is the primary focus on this page -
                     // strong tint, high-contrast text, lives directly under
-                    // the verdict so users see "what to do" before they
+                    // the search-response summary so users see a hypothesis before they
                     // scroll into the SERP list.
                     InsightCard(
                         insight: insight,
@@ -82,7 +83,7 @@ struct ResearchView: View {
                     )
                     .id(result.country + result.keyword)
                     // SERP top 25 below as supporting evidence.
-                    ResearchResultView(result: result, layout: .serpOnly)
+                    ResearchResultView(result: result, observedAt: observedAt, layout: .serpOnly)
                 }
                 .padding(24)
             }
@@ -102,7 +103,7 @@ struct ResearchView: View {
         } else {
             ContentUnavailableView("Research keywords",
                                    systemImage: "magnifyingglass",
-                                   description: Text("Enter a keyword. Single mode → verdict + top-10 SERP. Compare mode → run the same keyword across 10 markets and see where the verdict shifts."))
+                                   description: Text("Enter a keyword. Orbion records an Apple Search response with its time and storefront, then summarizes the returned apps. It does not estimate demand, volume, or revenue."))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -159,6 +160,7 @@ struct ResearchView: View {
             let (results, _) = try await iTunesSearchClient.shared.search(term: trimmed, country: country)
             let analysis = KeywordResearchAnalyzer.analyze(keyword: trimmed, country: country, results: results)
             result = analysis
+            observedAt = .now
             persistSnapshot(analysis)
             await loadInsight(for: analysis)
         } catch {
@@ -218,7 +220,8 @@ struct ResearchView: View {
                 if let item { collected.append(item) }
             }
         }
-        // Sort by verdict severity asc (wide_open first).
+        // Sort by the calculated response-density category; it is not a
+        // ranking of market opportunity.
         let order: [ResearchVerdict: Int] = [.wideOpen: 0, .workable: 1, .saturated: 2, .brutal: 3]
         crossMarketResults = collected.sorted { (order[$0.verdict] ?? 4) < (order[$1.verdict] ?? 4) }
         if let easiest = crossMarketResults.first {
@@ -242,6 +245,7 @@ struct ResearchView: View {
     private func load(_ snap: KeywordResearchSnapshot) {
         keyword = snap.keyword
         country = snap.country
+        observedAt = snap.createdAt
         crossMarketResults = []
         insight = nil
         if let decoded = try? JSONDecoder().decode(KeywordResearchResult.self, from: snap.resultJSON) {
@@ -272,7 +276,7 @@ private struct InsightCard: View {
                     .font(.body)
                     .foregroundStyle(.primary.opacity(0.7))
             } else {
-                Text("AI insights aren't available right now (requires macOS 26 + Apple Intelligence). The verdict above and SERP below are still useful on their own.")
+                Text("AI insights aren't available right now (requires macOS 26 + Apple Intelligence). The observed Search response below is still available.")
                     .font(.callout)
                     .foregroundStyle(.primary.opacity(0.7))
             }
@@ -318,7 +322,7 @@ private struct InsightCard: View {
 
     private func variantsBlock(_ variants: [ResearchInsight.Variant]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Long-tail variants you could win")
+                Text("Long-tail variants to investigate")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tint)
                 .textCase(.uppercase)
@@ -382,7 +386,7 @@ private struct CrossMarketResultView: View {
                 Text("\"\(keyword)\" across \(results.count) markets")
                     .font(.title2.weight(.semibold))
                 if let easiest = results.first, let hardest = results.last, easiest.verdict != hardest.verdict {
-                    Text("Easiest market: \(Countries.flag(for: easiest.country)) \(Countries.name(for: easiest.country)) (\(easiest.verdict.displayName.lowercased())) - Hardest: \(Countries.flag(for: hardest.country)) \(Countries.name(for: hardest.country)) (\(hardest.verdict.displayName.lowercased())).")
+                    Text("Search-response comparison: \(Countries.flag(for: easiest.country)) \(Countries.name(for: easiest.country)) is \(easiest.verdict.displayName.lowercased()); \(Countries.flag(for: hardest.country)) \(Countries.name(for: hardest.country)) is \(hardest.verdict.displayName.lowercased()). These are calculated response summaries, not market rankings.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -455,6 +459,7 @@ struct ResearchResultView: View {
     enum Layout { case full, topOnly, serpOnly }
 
     let result: KeywordResearchResult
+    var observedAt: Date?
     var layout: Layout = .full
 
     var body: some View {
@@ -476,7 +481,7 @@ struct ResearchResultView: View {
     private var verdictHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(result.verdict.displayName)
+                    Text(result.verdict.displayName)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4)
@@ -489,6 +494,14 @@ struct ResearchResultView: View {
             }
             Text(result.verdictReason)
                 .foregroundStyle(.secondary)
+            Text("Calculated from one Apple Search response. Observed now for \(result.country.uppercased()); not demand, search volume, revenue, or profitability.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let observedAt {
+                Text("Apple Search response observed \(observedAt.formatted(date: .abbreviated, time: .shortened)) in \(result.country.uppercased()).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -503,8 +516,8 @@ struct ResearchResultView: View {
 
     private var statsGrid: some View {
         HStack(spacing: 12) {
-            stat("Difficulty", value: percent(result.scores.difficulty))
-            stat("Competitor weakness", value: percent(result.scores.competitorWeakness))
+            stat("Response density", value: percent(result.scores.difficulty))
+            stat("Result fragmentation", value: percent(result.scores.competitorWeakness))
             stat("Top-10 avg ratings", value: formatCount(result.stats.top10AvgRatingCount))
             stat("Title-match", value: percent(result.stats.top10TitleMatchRatio))
         }
@@ -522,7 +535,7 @@ struct ResearchResultView: View {
 
     private var topAppsTable: some View {
         VStack(alignment: .leading) {
-            Text("Top \(result.top.count)").font(.headline)
+            Text("Top \(result.top.count) observed results").font(.headline)
             ForEach(result.top, id: \.rank) { row in
                 HStack(spacing: 8) {
                     Text("#\(row.rank)").font(.system(.body, design: .monospaced)).frame(width: 36, alignment: .leading)

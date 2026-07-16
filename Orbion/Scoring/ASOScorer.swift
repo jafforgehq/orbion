@@ -123,7 +123,7 @@ enum ASOScorer {
         return ASOScoreSection(
             title: "Top-10 coverage",
             earned: earned, max: weights.top10Coverage,
-            detail: "\(inTop10) of \(active.count) tracked keywords rank in the top 10."
+            detail: "\(inTop10) of \(active.count) tracked keywords were observed in the first 10 Apple Search results."
         )
     }
 
@@ -168,7 +168,7 @@ enum ASOScorer {
         let earned = Int((ratio * Double(weights.localization)).rounded())
         let detail: String
         if count <= 1 {
-            detail = "Tracking only \(count) market - adding 2-3 more catches international demand cheaply."
+            detail = "Tracking only \(count) storefront - adding 2-3 more provides broader international observations."
         } else {
             detail = "Tracking \(count) market\(count == 1 ? "" : "s")."
         }

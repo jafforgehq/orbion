@@ -17,6 +17,7 @@ struct AddAppView: View {
     @State private var loading = false
     @State private var errorMessage: String?
     @State private var preview: AppPreview?
+    @State private var confirmsOwnership = false
 
     var onAdded: (TrackedApp) -> Void
 
@@ -44,6 +45,7 @@ struct AddAppView: View {
             TextField("App Store URL or ID", text: $rawInput, prompt: Text("https://apps.apple.com/..."))
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { Task { await preview() } }
+                .accessibilityIdentifier("addApp.input")
 
             HStack {
                 Picker("Country", selection: $country) {
@@ -62,11 +64,16 @@ struct AddAppView: View {
                     else { Text("Look Up") }
                 }
                 .disabled(rawInput.trimmingCharacters(in: .whitespaces).isEmpty || loading)
+                .accessibilityIdentifier("addApp.lookup")
             }
 
             if let preview {
                 Divider()
                 AppPreviewCard(preview: preview)
+                Toggle("I own or manage this app", isOn: $confirmsOwnership)
+                Text("Orbion only collects and analyzes written reviews for apps you confirm you publish or manage. App Store Connect will verify access when connected.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             if let errorMessage {
@@ -106,6 +113,7 @@ struct AddAppView: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(preview == nil || loading)
                 .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("addApp.commit")
             }
         }
         .padding(20)
@@ -155,7 +163,18 @@ struct AddAppView: View {
         defer { loading = false }
         do {
             let input = AppStoreInput(appStoreId: preview.appStoreId, country: preview.country)
-            let app = try await SyncCoordinator.shared.importApp(input: input, fallbackCountry: preview.country, into: context)
+            var ownershipStatus: AppOwnershipStatus = confirmsOwnership ? .userConfirmed : .unverified
+            if confirmsOwnership,
+               ASCCredentials.isConfigured,
+               await ASCClient.shared.canAccessApp(appStoreId: preview.appStoreId) {
+                ownershipStatus = .appStoreConnectVerified
+            }
+            let app = try await SyncCoordinator.shared.importApp(
+                input: input,
+                fallbackCountry: preview.country,
+                ownershipStatus: ownershipStatus,
+                into: context
+            )
             onAdded(app)
             dismiss()
             // Kick off the first full sweep so the user sees rank data,

@@ -11,9 +11,17 @@ import SwiftData
 import OSLog
 
 enum SyncStep: String, Sendable, CaseIterable {
-    case rankTracking = "Checking rankings"
+    case rankTracking = "Checking observed positions"
     case metadata = "Snapshotting metadata"
     case reviews = "Fetching reviews"
+    case appleCharts = "Recording official Apple charts"
+}
+
+struct SyncIssue: Identifiable, Sendable {
+    let id = UUID()
+    let step: SyncStep
+    let subject: String
+    let message: String
 }
 
 @Observable
@@ -25,6 +33,19 @@ final class SyncProgress {
     var totalCount = 0
     var lastError: String?
     var lastCompletedAt: Date?
+    var issues: [SyncIssue] = []
+
+    var hasIssues: Bool { !issues.isEmpty }
+
+    var issueSummary: String? {
+        guard !issues.isEmpty else { return nil }
+        let plural = issues.count == 1 ? "issue" : "issues"
+        let details = issues.prefix(3)
+            .map { "\($0.subject): \($0.message)" }
+            .joined(separator: "; ")
+        let remaining = issues.count > 3 ? "; plus \(issues.count - 3) more" : ""
+        return "Sync completed with \(issues.count) collection \(plural). \(details)\(remaining). Existing observations for those sources may be older."
+    }
 }
 
 @MainActor
@@ -37,11 +58,18 @@ final class SyncCoordinator {
     private let lookup = iTunesLookupClient.shared
     private let search = iTunesSearchClient.shared
     private let reviews = iTunesReviewsClient.shared
+    private let appleCharts = AppleChartsClient.shared
 
     /// Imports a new app: lookup, persist, and seed an initial metadata snapshot.
-    func importApp(input: AppStoreInput, fallbackCountry: String, into context: ModelContext) async throws -> TrackedApp {
+    func importApp(
+        input: AppStoreInput,
+        fallbackCountry: String,
+        ownershipStatus: AppOwnershipStatus = .unverified,
+        into context: ModelContext
+    ) async throws -> TrackedApp {
         let country = (input.country ?? fallbackCountry).lowercased()
         let (result, raw) = try await lookup.lookup(appStoreId: input.appStoreId, country: country)
+        let settings = UserSettingsRepository.current(in: context)
 
         let app = TrackedApp(
             appStoreId: String(result.trackId),
@@ -59,7 +87,8 @@ final class SyncCoordinator {
             ratingCount: result.userRatingCount,
             version: result.version,
             country: country,
-            rawJSON: raw
+            ownershipStatus: ownershipStatus,
+            rawJSON: DataRetentionManager.payload(raw, settings: settings)
         )
         context.insert(app)
 
@@ -79,7 +108,7 @@ final class SyncCoordinator {
             ratingCount: normalized.ratingCount,
             price: normalized.price.map { Decimal($0) },
             currency: normalized.currency,
-            rawJSON: raw,
+            rawJSON: DataRetentionManager.payload(raw, settings: settings),
             contentHash: MetadataDiffer.contentHash(normalized),
             app: app
         )
@@ -115,13 +144,14 @@ final class SyncCoordinator {
         let rank = iTunesSearchClient.findAppRank(in: results, targetAppStoreId: app.appStoreId)
 
         let appIds = results.map { String($0.trackId) }
+        let settings = UserSettingsRepository.current(in: context)
         let snapshot = SerpSnapshot(
             keyword: keyword.keyword,
             country: keyword.country,
             resultLimit: 200,
             resultAppIds: appIds,
             resultHash: Hashing.sha256(joining: appIds),
-            rawJSON: raw
+            rawJSON: DataRetentionManager.payload(raw, settings: settings)
         )
         context.insert(snapshot)
 
@@ -160,7 +190,13 @@ final class SyncCoordinator {
     func runDailyRefresh(context: ModelContext) async {
         progress.isRunning = true
         progress.lastError = nil
+        progress.issues = []
         progress.processedCount = 0
+        let startedAt = Date()
+        try? UserSettingsRepository.update(in: context) {
+            $0.lastSyncAttemptAt = startedAt
+            $0.lastSyncIssueSummary = nil
+        }
         defer {
             progress.isRunning = false
             progress.currentStep = nil
@@ -174,16 +210,31 @@ final class SyncCoordinator {
             // candidates have been adopted on the live App Store listing.
             await AdoptionDetector.detectAdoptions(in: context)
             try await reviewSweep(context: context)
-            await demandIndexSweep(context: context)
+            await appleChartSweep(context: context)
+            await serpCompetitionSweep(context: context)
             // Score outcomes last - after we have the freshest ranks, the
             // 7/14/28-day windows reflect post-adoption movement accurately.
             await OutcomeScorer.score(in: context)
         } catch {
-            log.error("Daily refresh failed: \(error.localizedDescription, privacy: .public)")
+            recordIssue(step: progress.currentStep ?? .metadata, subject: "Sync", error: error)
             progress.lastError = error.localizedDescription
         }
 
-        try? UserSettingsRepository.update(in: context) { $0.lastSyncedAt = .now }
+        let settings = UserSettingsRepository.current(in: context)
+        _ = DataRetentionManager.prune(in: context, settings: settings)
+        let summary = progress.issueSummary
+        try? UserSettingsRepository.update(in: context) {
+            $0.lastSyncAttemptAt = .now
+            $0.lastSyncIssueSummary = summary
+            if summary == nil { $0.lastSyncedAt = .now }
+        }
+        progress.lastError = summary ?? progress.lastError
+    }
+
+    private func recordIssue(step: SyncStep, subject: String, error: Error) {
+        let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        log.error("\(step.rawValue, privacy: .public) failed for \(subject, privacy: .public): \(message, privacy: .public)")
+        progress.issues.append(SyncIssue(step: step, subject: subject, message: message))
     }
 
     private func rankTrackingSweep(context: ModelContext) async throws {
@@ -206,13 +257,14 @@ final class SyncCoordinator {
             do {
                 let (results, raw) = try await search.search(term: first.keyword, country: first.country)
                 let appIds = results.map { String($0.trackId) }
+                let settings = UserSettingsRepository.current(in: context)
                 let snapshot = SerpSnapshot(
                     keyword: first.keyword,
                     country: first.country,
                     resultLimit: 200,
                     resultAppIds: appIds,
                     resultHash: Hashing.sha256(joining: appIds),
-                    rawJSON: raw
+                    rawJSON: DataRetentionManager.payload(raw, settings: settings)
                 )
                 context.insert(snapshot)
                 for (index, item) in results.prefix(50).enumerated() {
@@ -261,7 +313,7 @@ final class SyncCoordinator {
                 }
                 try? context.save()
             } catch {
-                log.error("Rank sweep failed for \(first.keyword): \(error.localizedDescription, privacy: .public)")
+                recordIssue(step: .rankTracking, subject: "\(first.keyword) (\(first.country.uppercased()))", error: error)
             }
             progress.processedCount += 1
         }
@@ -294,11 +346,19 @@ final class SyncCoordinator {
         progress.totalCount = apps.count + competitors.count
 
         for app in apps {
-            try? await snapshotMetadata(forApp: app, in: context)
+            do {
+                try await snapshotMetadata(forApp: app, in: context)
+            } catch {
+                recordIssue(step: .metadata, subject: app.name, error: error)
+            }
             progress.processedCount += 1
         }
         for comp in competitors {
-            try? await snapshotMetadata(forCompetitor: comp, in: context)
+            do {
+                try await snapshotMetadata(forCompetitor: comp, in: context)
+            } catch {
+                recordIssue(step: .metadata, subject: comp.name ?? comp.externalAppStoreId, error: error)
+            }
             progress.processedCount += 1
         }
     }
@@ -351,7 +411,7 @@ final class SyncCoordinator {
             ratingCount: normalized.ratingCount,
             price: normalized.price.map { Decimal($0) },
             currency: normalized.currency,
-            rawJSON: raw,
+            rawJSON: DataRetentionManager.payload(raw, settings: UserSettingsRepository.current(in: context)),
             contentHash: hash,
             app: app
         )
@@ -418,7 +478,7 @@ final class SyncCoordinator {
             ratingCount: normalized.ratingCount,
             price: normalized.price.map { Decimal($0) },
             currency: normalized.currency,
-            rawJSON: raw,
+            rawJSON: DataRetentionManager.payload(raw, settings: UserSettingsRepository.current(in: context)),
             contentHash: hash,
             competitor: comp
         )
@@ -430,10 +490,9 @@ final class SyncCoordinator {
         try? context.save()
     }
 
-    /// Computes Orbion's SERP-derived Demand Index for every active keyword
-    /// after the latest rank sweep. Free, country-agnostic - works wherever
-    /// iTunes Search works.
-    private func demandIndexSweep(context: ModelContext) async {
+    /// Computes a transparent SERP competition signal from an observed Apple
+    /// Search response. It is not search volume, market demand, or revenue.
+    private func serpCompetitionSweep(context: ModelContext) async {
         let cutoff = Date().addingTimeInterval(-24 * 3600)
         let active = (try? context.fetch(FetchDescriptor<TrackedKeyword>(
             predicate: #Predicate { $0.statusRaw == "active" }
@@ -442,7 +501,7 @@ final class SyncCoordinator {
         for keyword in active {
             // Skip if we already scored within the last 24h.
             if let latest = keyword.popularitySamples
-                .filter({ $0.providerRaw == PopularityProvider.orbionDemandIndex.rawValue })
+                .filter({ $0.provider == .serpCompetitionSignal })
                 .max(by: { $0.fetchedAt < $1.fetchedAt }),
                latest.fetchedAt > cutoff
             {
@@ -457,13 +516,13 @@ final class SyncCoordinator {
             fetch.fetchLimit = 1
             guard let snapshot = try? context.fetch(fetch).first, !snapshot.results.isEmpty else { continue }
 
-            let breakdown = DemandIndexScorer.score(keyword: keyword.keyword, results: snapshot.results)
+            let breakdown = SERPCompetitionScorer.score(keyword: keyword.keyword, results: snapshot.results)
             let row = KeywordPopularity(
                 keyword: keyword.keyword,
                 country: keyword.country,
                 popularityScore: breakdown.total,
                 fetchedAt: .now,
-                provider: .orbionDemandIndex,
+                provider: .serpCompetitionSignal,
                 trackedKeyword: keyword
             )
             context.insert(row)
@@ -475,11 +534,43 @@ final class SyncCoordinator {
         progress.currentStep = .reviews
         progress.processedCount = 0
 
-        let apps = (try? context.fetch(FetchDescriptor<TrackedApp>())) ?? []
+        let apps = ((try? context.fetch(FetchDescriptor<TrackedApp>())) ?? [])
+            .filter { $0.ownershipStatus.permitsReviewCollection }
         progress.totalCount = apps.count
 
         for app in apps {
-            try? await fetchReviews(forApp: app, country: app.country, in: context)
+            do {
+                try await fetchReviews(forApp: app, country: app.country, in: context)
+            } catch {
+                recordIssue(step: .reviews, subject: app.name, error: error)
+            }
+            progress.processedCount += 1
+        }
+    }
+
+    /// Records Apple's own ordered chart responses for the primary storefront.
+    /// Each chart is isolated so one unavailable feed is reported as a partial
+    /// sync issue without discarding the other chart or existing history.
+    private func appleChartSweep(context: ModelContext) async {
+        progress.currentStep = .appleCharts
+        progress.processedCount = 0
+        progress.totalCount = AppleChartKind.allCases.count
+
+        let settings = UserSettingsRepository.current(in: context)
+        let country = settings.primaryCountry
+        let trackedApps = (try? context.fetch(FetchDescriptor<TrackedApp>())) ?? []
+        for kind in AppleChartKind.allCases {
+            do {
+                let feed = try await appleCharts.fetch(country: country, kind: kind)
+                let result = try AppleChartRecorder.recordWithResult(feed, in: context, settings: settings)
+                await AppleChartRecorder.notifyTrackedChangesIfNeeded(
+                    result,
+                    trackedApps: trackedApps,
+                    settings: settings
+                )
+            } catch {
+                recordIssue(step: .appleCharts, subject: "\(country.uppercased()) \(kind.displayName)", error: error)
+            }
             progress.processedCount += 1
         }
     }

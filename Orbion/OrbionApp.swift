@@ -13,7 +13,8 @@ struct OrbionApp: App {
     init() {
         do {
             let schema = Schema(OrbionSchema.allModels)
-            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+            let isUITesting = ProcessInfo.processInfo.arguments.contains("-ui-testing")
+            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: isUITesting)
             container = try ModelContainer(for: schema, configurations: [config])
         } catch {
             fatalError("Could not create ModelContainer: \(error)")

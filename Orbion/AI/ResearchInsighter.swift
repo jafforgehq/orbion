@@ -8,7 +8,7 @@
 //    - A 2-3 sentence positioning angle (what the top 10 isn't covering)
 //
 //  Designed to make the Research view actionable instead of stopping at
-//  "Brutal - pick a long-tail variant".
+//  a categorical market judgment.
 //
 
 import Foundation
@@ -76,7 +76,7 @@ enum ResearchInsighter {
         }
         lines.append("Title-match ratio in top 10: \(Int((analysis.stats.top10TitleMatchRatio * 100).rounded()))%")
         lines.append("")
-        lines.append("Top 25 SERP (rank | name | developer | rating count | exact title match):")
+        lines.append("Top 25 observed Apple Search response (position | name | developer | rating count | exact title match):")
         for row in analysis.top {
             let rating = row.ratingCount.map { "\($0)" } ?? "-"
             lines.append("#\(row.rank) | \(row.name) | \(row.developer ?? "-") | \(rating) | \(row.titleMatchesKeyword ? "yes" : "no")")
@@ -84,7 +84,7 @@ enum ResearchInsighter {
         lines.append("")
         lines.append("Tasks:")
         lines.append("1. positioningAngle (2-3 sentences): identify what the top 10 is NOT doing. Be specific. Reference actual app names. Skip platitudes ('focus on differentiation'). Example tone: 'Top 5 are all sleep-focused. None target short 5-min commute sessions or focus-mode users.'")
-        lines.append("2. longTailVariants (5-8 items): keywords the user could realistically rank for. Each must be 2-5 words, distinct from \"\(analysis.keyword)\", and likely to have a workable SERP given the data. For each, one short rationale referencing the SERP (e.g., 'Top 10 has zero Apple Watch first-party apps').")
+        lines.append("2. longTailVariants (5-8 items): keywords worth investigating from this Search response. Each must be 2-5 words, distinct from \"\(analysis.keyword)\". Do not claim demand, market size, or future ranking. For each, give one short rationale referencing the response (e.g., 'First 10 results have zero Apple Watch first-party apps').")
         lines.append("")
         lines.append("Avoid: generic advice, vague rationales, variants that just add 'app' or 'free' to the original.")
         return lines.joined(separator: "\n")

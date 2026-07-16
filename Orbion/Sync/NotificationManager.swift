@@ -46,7 +46,7 @@ final class NotificationManager {
     func notifyRankCrash(keyword: String, appName: String, fromPosition: Int, toPosition: Int) async {
         let delta = toPosition - fromPosition
         await notify(
-            title: "\(appName): rank dropped \(delta) for '\(keyword)'",
+            title: "\(appName): observed position dropped \(delta) for '\(keyword)'",
             body: "Now #\(toPosition), was #\(fromPosition).",
             identifier: "orbion.rank-crash.\(appName).\(keyword)"
         )
@@ -68,6 +68,37 @@ final class NotificationManager {
         )
     }
 
+    func notifyAppleChartEvent(
+        _ event: AppleChartTrackedEvent,
+        chartName: String,
+        country: String,
+        observationID: UUID
+    ) async {
+        let title: String
+        let body: String
+        let appStoreID: String
+        switch event {
+        case .entered(let id, let appName, let position):
+            appStoreID = id
+            title = "\(appName) entered Apple’s \(chartName)"
+            body = "Observed at #\(position) in \(country.uppercased())."
+        case .exited(let id, let appName, let previousPosition):
+            appStoreID = id
+            title = "\(appName) left Apple’s returned chart"
+            body = "Previously observed at #\(previousPosition) in \(country.uppercased())."
+        case .moved(let id, let appName, let previousPosition, let currentPosition):
+            appStoreID = id
+            let direction = currentPosition < previousPosition ? "rose" : "fell"
+            title = "\(appName) \(direction) on Apple’s \(chartName)"
+            body = "Now #\(currentPosition), previously #\(previousPosition) in \(country.uppercased())."
+        }
+        await notify(
+            title: title,
+            body: body,
+            identifier: "orbion.apple-chart.\(observationID.uuidString).\(appStoreID)"
+        )
+    }
+
     // MARK: - PROVE loop
 
     /// Fired the first time OutcomeScorer marks a rewrite as `.worked`. The
@@ -78,7 +109,7 @@ final class NotificationManager {
         if let kw = bestKeyword, let delta = bestDelta, delta < 0 {
             body = "\(fieldName) rewrite moved '\(kw)' \(abs(delta)) position\(abs(delta) == 1 ? "" : "s") on \(appName)."
         } else {
-            body = "\(fieldName) rewrite improved ranks on \(appName)."
+            body = "\(fieldName) rewrite improved observed positions on \(appName)."
         }
         await notify(
             title: "Your rewrite worked",
@@ -91,8 +122,8 @@ final class NotificationManager {
     /// Suggests the user review/revert.
     func notifyOutcomeRegressed(appName: String, fieldName: String, changeID: UUID) async {
         await notify(
-            title: "A rewrite is hurting your ranks",
-            body: "The \(fieldName) rewrite on \(appName) regressed ranks on average. Consider reverting.",
+            title: "A rewrite is hurting observed positions",
+            body: "The \(fieldName) rewrite on \(appName) regressed observed Apple Search positions on average. Consider reverting.",
             identifier: "orbion.outcome.regressed.\(changeID.uuidString)"
         )
     }

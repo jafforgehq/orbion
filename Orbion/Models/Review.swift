@@ -1,6 +1,20 @@
 import Foundation
 import SwiftData
 
+enum ReviewAccessError: Error, LocalizedError {
+    case ownershipNotConfirmed
+    case competitorReviewAnalysisUnavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .ownershipNotConfirmed:
+            "Confirm that you own or manage this app before collecting or analyzing its written reviews."
+        case .competitorReviewAnalysisUnavailable:
+            "Orbion does not collect or analyze competitor review text."
+        }
+    }
+}
+
 @Model
 final class Review {
     @Attribute(.unique) var id: UUID

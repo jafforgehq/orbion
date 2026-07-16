@@ -76,7 +76,7 @@ enum CompetitorIntel {
                 .sorted { $0.latestPosition < $1.latestPosition }
                 .prefix(8)
             if !topOverlaps.isEmpty {
-                lines.append("They share these keywords with the user (latest competitor rank):")
+                lines.append("They share these keywords with the user (latest observed competitor position):")
                 for o in topOverlaps {
                     let kw = o.trackedKeyword?.keyword ?? "-"
                     lines.append("- \(kw) at #\(o.latestPosition)")

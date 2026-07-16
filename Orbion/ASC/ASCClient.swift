@@ -88,6 +88,19 @@ actor ASCClient {
         _ = try await get("/v1/apps?limit=1", as: ASCResponse<[AppRef], ASCNoIncluded>.self)
     }
 
+    /// Confirms that the connected App Store Connect account can access the
+    /// app resource. A false result is not an ownership judgment; it only
+    /// means this credential cannot verify the supplied App Store ID.
+    func canAccessApp(appStoreId: String) async -> Bool {
+        struct AppRef: Decodable { let id: String }
+        do {
+            _ = try await get("/v1/apps/\(appStoreId)", as: ASCResponse<AppRef, ASCNoIncluded>.self)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private func mintToken() throws -> String {
         if let cached, cached.expiresAt > Date().addingTimeInterval(Self.tokenRefreshMargin) {
             return cached.token

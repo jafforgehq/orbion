@@ -14,15 +14,32 @@ struct ReviewsTab: View {
     @State private var errorMessage: String?
     @State private var topAction: String?
     @State private var loadingTopAction = false
+    @State private var confirmingOwnership = false
 
     var body: some View {
+        Group {
+            if app.ownershipStatus.permitsReviewCollection {
+                reviewsContent
+            } else {
+                ownershipGate
+            }
+        }
+        .alert("Couldn't cluster reviews", isPresented: Binding(get: { errorMessage != nil }, set: { _ in errorMessage = nil })) {
+            Button("OK", role: .cancel) { }
+        } message: { Text(errorMessage ?? "") }
+    }
+
+    private var reviewsContent: some View {
         let themes = app.reviewThemes.sorted { $0.reviewCount > $1.reviewCount }
         let reviews = app.reviews.sorted { $0.submittedAt > $1.submittedAt }
 
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(reviews.count.formatted()) review\(reviews.count == 1 ? "" : "s") collected")
+                        .foregroundStyle(.secondary)
+                    Text(app.ownershipStatus.displayName)
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                     if reviews.count >= 250 {
                         Text("Apple's public RSS feed caps at the ~250 most recent reviews.")
@@ -64,7 +81,7 @@ struct ReviewsTab: View {
             if reviews.isEmpty {
                 ContentUnavailableView("No reviews yet",
                                        systemImage: "text.bubble",
-                                       description: Text("Reviews appear after the daily sync pulls them from the public iTunes RSS feed."))
+                                       description: Text("Reviews for apps you own or manage appear after a sync while Orbion is open."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(reviews) { review in
@@ -73,9 +90,26 @@ struct ReviewsTab: View {
                 .listStyle(.plain)
             }
         }
-        .alert("Couldn't cluster reviews", isPresented: Binding(get: { errorMessage != nil }, set: { _ in errorMessage = nil })) {
-            Button("OK", role: .cancel) { }
-        } message: { Text(errorMessage ?? "") }
+    }
+
+    private var ownershipGate: some View {
+        ContentUnavailableView {
+            Label("Review analysis is limited to your apps", systemImage: "checkmark.shield")
+        } description: {
+            Text("Confirm that you publish or manage \(app.name). Orbion does not collect or analyze competitor review text.")
+        } actions: {
+            Button {
+                Task { await confirmOwnership() }
+            } label: {
+                if confirmingOwnership {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Text("Confirm I own or manage this app")
+                }
+            }
+            .disabled(confirmingOwnership)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder
@@ -131,6 +165,19 @@ struct ReviewsTab: View {
         loadingTopAction = true
         defer { loadingTopAction = false }
         topAction = try? await ReviewActionPicker.topAction(for: app)
+    }
+
+    private func confirmOwnership() async {
+        confirmingOwnership = true
+        defer { confirmingOwnership = false }
+        let verified: Bool
+        if ASCCredentials.isConfigured {
+            verified = await ASCClient.shared.canAccessApp(appStoreId: app.appStoreId)
+        } else {
+            verified = false
+        }
+        app.ownershipStatus = verified ? .appStoreConnectVerified : .userConfirmed
+        try? context.save()
     }
 }
 
