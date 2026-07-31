@@ -7,6 +7,7 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 import AppKit
+import OrbionKit
 
 enum SidebarSelection: Hashable {
     case dashboard

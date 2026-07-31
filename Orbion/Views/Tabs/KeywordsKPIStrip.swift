@@ -1,4 +1,5 @@
 import SwiftUI
+import OrbionKit
 
 /// Four-card glance summary above the keyword table. Computed from the active
 /// keywords' latest rankings - pure derivation, no separate cache. Mirrors the

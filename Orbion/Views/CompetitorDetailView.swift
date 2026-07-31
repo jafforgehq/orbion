@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import OrbionKit
 
 struct CompetitorDetailView: View {
     @Environment(\.modelContext) private var context

@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import OrbionKit
 
 enum AppDetailTab: String, CaseIterable, Identifiable {
     case overview, keywords, competitors, reviews, weeklyPlan

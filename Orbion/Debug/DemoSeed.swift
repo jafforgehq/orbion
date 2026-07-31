@@ -3,6 +3,7 @@
 import Foundation
 import SwiftData
 import OSLog
+import OrbionKit
 
 /// Populates a fresh Orbion install with three real, well-known indie apps and
 /// a handful of curated keywords each, so screenshots and demos have realistic

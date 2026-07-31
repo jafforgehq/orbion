@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import OrbionKit
 
 enum ResearchMode: String, CaseIterable, Identifiable {
     case singleCountry = "Single market"

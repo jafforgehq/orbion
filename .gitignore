@@ -18,9 +18,16 @@ xcuserdata/
 # Swift Package Manager
 .build/
 .swiftpm/
-Packages/
 Package.pins
-Package.resolved
+
+# NOTE: `Packages/` used to be ignored here, back when it only ever held
+# SwiftPM's *checked-out dependencies*. It now holds first-party source
+# (OrbionKit and OrbionMCP), so ignoring it would silently drop the packages
+# from every commit. Only build output is ignored above.
+#
+# Package.resolved is likewise tracked, not ignored: OrbionMCP ships an
+# executable, so pinning its dependency versions is what makes a build
+# reproducible for anyone else.
 
 # CocoaPods (not used here, but defensive)
 Pods/

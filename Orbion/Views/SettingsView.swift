@@ -6,6 +6,7 @@
 import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
+import OrbionKit
 
 struct SettingsView: View {
     var body: some View {
@@ -16,6 +17,8 @@ struct SettingsView: View {
                 .tabItem { Label("AI", systemImage: "sparkles") }
             ASCSettingsTab()
                 .tabItem { Label("App Store Connect", systemImage: "key.fill") }
+            MCPSettingsTab()
+                .tabItem { Label("AI Tools", systemImage: "puzzlepiece.extension") }
             DataSettingsTab()
                 .tabItem { Label("Data", systemImage: "internaldrive") }
             PrivacyAndSourcesTab()

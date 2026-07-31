@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import CryptoKit
 @testable import Orbion
+@testable import OrbionKit
 
 // A throwaway P-256 key, freshly generated per test run, exported as PKCS#8
 // PEM. This mirrors the .p8 format Apple emits.
