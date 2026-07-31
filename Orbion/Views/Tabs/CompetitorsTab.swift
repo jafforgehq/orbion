@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import OrbionKit
 
 struct CompetitorsTab: View {
     let app: TrackedApp

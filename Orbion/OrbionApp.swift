@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import OrbionKit
 
 @main
 struct OrbionApp: App {
@@ -14,8 +15,13 @@ struct OrbionApp: App {
         do {
             let schema = Schema(OrbionSchema.allModels)
             let isUITesting = ProcessInfo.processInfo.arguments.contains("-ui-testing")
-            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: isUITesting)
+            // Resolves to the App Group container so `orbion-mcp` can open the same
+            // database, falling back to the original in-container store when the
+            // group isn't reachable. See OrbionStore for the migration.
+            let (config, location) = OrbionStore.makeConfiguration(
+                schema: schema, inMemory: isUITesting)
             container = try ModelContainer(for: schema, configurations: [config])
+            OrbionStore.activeLocation = location
         } catch {
             fatalError("Could not create ModelContainer: \(error)")
         }

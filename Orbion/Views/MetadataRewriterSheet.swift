@@ -9,6 +9,7 @@
 
 import SwiftUI
 import SwiftData
+import OrbionKit
 
 struct MetadataRewriterSheet: View {
     @Environment(\.dismiss) private var dismiss

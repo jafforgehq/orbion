@@ -2,6 +2,7 @@ import Foundation
 import SwiftData
 import Testing
 @testable import Orbion
+@testable import OrbionKit
 
 @Test("retry policy only retries transient Apple responses")
 func retryPolicy_transientResponsesOnly() {

@@ -6,6 +6,7 @@
 import SwiftUI
 import SwiftData
 import Charts
+import OrbionKit
 
 enum TrendWindow: Int, CaseIterable, Identifiable {
     case days30 = 30

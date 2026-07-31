@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Orbion
+@testable import OrbionKit
 
 @Test("bare numeric ID parses with no country")
 func parser_bareNumericId() throws {

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Orbion
+@testable import OrbionKit
 
 @Test("liveText returns nil when the snapshot is missing")
 func liveText_nilSnapshot() {

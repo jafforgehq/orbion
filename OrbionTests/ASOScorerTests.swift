@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Orbion
+@testable import OrbionKit
 
 private func makeApp(
     name: String = "Orbion",

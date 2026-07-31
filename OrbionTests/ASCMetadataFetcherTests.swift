@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Orbion
+@testable import OrbionKit
 
 @Test("locale picker prefers a country-suffix match")
 func ascPicker_suffixMatch() {
