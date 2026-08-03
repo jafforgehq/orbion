@@ -119,9 +119,9 @@ public struct ScoutConfig: Sendable {
 
     public init(
         maxCandidates: Int = 40,
-        triageSurvivors: Int = 8,
+        triageSurvivors: Int = 16,
         comparisonMarkets: [String] = ["us", "gb", "de", "br", "jp"],
-        mineTopN: Int = 4,
+        mineTopN: Int = 8,
         incumbentsPerKeyword: Int = 3,
         reviewPagesPerApp: Int = 2
     ) {
