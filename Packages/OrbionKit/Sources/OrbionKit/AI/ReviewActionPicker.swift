@@ -22,28 +22,29 @@ public enum ReviewActionPicker {
         }
     }
 
+    /// Heuristic-first: the top-complaint rule always works; Foundation
+    /// Models writes a sharper action when available.
     public static func topAction(for app: TrackedApp) async throws -> String {
         guard app.ownershipStatus.permitsReviewCollection else {
             throw ReviewAccessError.ownershipNotConfirmed
         }
-        guard #available(macOS 26, *) else {
-            throw PickerError.unavailable(reason: "Requires macOS 26.")
-        }
-        #if canImport(FoundationModels)
         let themes = app.reviewThemes.sorted { $0.reviewCount > $1.reviewCount }
         guard !themes.isEmpty else {
             throw PickerError.generationFailed("No review themes yet - cluster first.")
         }
-        let prompt = buildPrompt(app: app, themes: themes)
-        do {
-            let fm = try await FoundationModelsClient.shared.topReviewAction(prompt: prompt)
-            return fm.action.trimmingCharacters(in: .whitespacesAndNewlines)
-        } catch {
-            throw PickerError.generationFailed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        if #available(macOS 26, *) {
+            #if canImport(FoundationModels)
+            let prompt = buildPrompt(app: app, themes: themes)
+            if let fm = try? await FoundationModelsClient.shared.topReviewAction(prompt: prompt) {
+                let action = fm.action.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !action.isEmpty { return action }
+            }
+            #endif
         }
-        #else
-        throw PickerError.unavailable(reason: "FoundationModels framework not present.")
-        #endif
+        guard let heuristic = ReviewActionHeuristics.topAction(themes: themes) else {
+            throw PickerError.generationFailed("No review themes yet - cluster first.")
+        }
+        return heuristic
     }
 
     private static func buildPrompt(app: TrackedApp, themes: [ReviewTheme]) -> String {

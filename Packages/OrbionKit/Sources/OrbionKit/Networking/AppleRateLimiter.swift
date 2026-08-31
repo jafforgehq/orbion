@@ -27,6 +27,10 @@ public actor AppleRateLimiter {
         case feed
         /// api.appstoreconnect.apple.com.
         case appStoreConnect
+        /// api.ads.apple.com and its appleid.apple.com token endpoint. The
+        /// popularity sweep needs only a handful of calls per storefront per
+        /// month, so a strict rate costs nothing.
+        case adsApi
 
         /// Sustained rate. Search is deliberately the strictest — Apple documents
         /// roughly 20 calls/minute for it.
@@ -35,6 +39,7 @@ public actor AppleRateLimiter {
             case .search: return 20.0 / 60.0
             case .feed: return 1.0
             case .appStoreConnect: return 1.0
+            case .adsApi: return 1.0
             }
         }
 
@@ -44,6 +49,7 @@ public actor AppleRateLimiter {
             case .search: return 5
             case .feed: return 10
             case .appStoreConnect: return 10
+            case .adsApi: return 5
             }
         }
 
@@ -51,6 +57,7 @@ public actor AppleRateLimiter {
         public static func infer(from url: URL?) -> Bucket {
             guard let url, let host = url.host()?.lowercased() else { return .search }
             if host.contains("appstoreconnect") { return .appStoreConnect }
+            if host == "api.ads.apple.com" || host == "appleid.apple.com" { return .adsApi }
             if host.contains("marketingtools") { return .feed }
             if url.path().contains("/rss/") { return .feed }
             return .search

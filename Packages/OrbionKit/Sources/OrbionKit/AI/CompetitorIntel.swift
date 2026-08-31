@@ -28,24 +28,22 @@ public enum CompetitorIntel {
         }
     }
 
+    /// Heuristic-first: data-derived strengths/weaknesses always work;
+    /// Foundation Models writes sharper analysis when available.
     public static func generate(for competitor: Competitor) async throws -> CompetitorIntelResult {
-        guard #available(macOS 26, *) else {
-            throw IntelError.unavailable(reason: "Requires macOS 26.")
+        if #available(macOS 26, *) {
+            #if canImport(FoundationModels)
+            let prompt = buildPrompt(competitor: competitor)
+            if let fm = try? await FoundationModelsClient.shared.competitorIntel(prompt: prompt) {
+                let result = CompetitorIntelResult(
+                    strengths: fm.strengths.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty },
+                    weaknesses: fm.weaknesses.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                )
+                if !result.strengths.isEmpty || !result.weaknesses.isEmpty { return result }
+            }
+            #endif
         }
-        #if canImport(FoundationModels)
-        let prompt = buildPrompt(competitor: competitor)
-        do {
-            let fm = try await FoundationModelsClient.shared.competitorIntel(prompt: prompt)
-            return CompetitorIntelResult(
-                strengths: fm.strengths.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty },
-                weaknesses: fm.weaknesses.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-            )
-        } catch {
-            throw IntelError.generationFailed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-        }
-        #else
-        throw IntelError.unavailable(reason: "FoundationModels framework not present.")
-        #endif
+        return CompetitorIntelHeuristics.intel(for: competitor)
     }
 
     private static func buildPrompt(competitor: Competitor) -> String {

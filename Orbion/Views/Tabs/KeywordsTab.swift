@@ -344,12 +344,13 @@ struct KeywordsTab: View {
                     .width(70)
                     TableColumn("7d Δ") { kw in
                         deltaPill(for: kw)
+                            .help("Latest observed position vs. an observation from 5–10 days ago. Shows “–” when either reading is missing rather than comparing against older data.")
                     }
                     .width(60)
-                    TableColumn("SERP signal") { kw in
+                    TableColumn("Signals") { kw in
                         popularityCell(for: kw)
                     }
-                    .width(170)
+                    .width(190)
                     TableColumn("In SERP") { kw in
                         competitorStack(for: kw)
                     }
@@ -427,7 +428,7 @@ struct KeywordsTab: View {
 
     @ViewBuilder
     private func popularityCell(for kw: TrackedKeyword) -> some View {
-        let providers: [PopularityProvider] = [.serpCompetitionSignal]
+        let providers: [PopularityProvider] = [.appleAdsPopularity, .serpCompetitionSignal]
         let samples: [(PopularityProvider, KeywordPopularity)] = providers.compactMap { provider in
             guard let s = kw.popularitySamples
                 .filter({ $0.provider == provider })
@@ -453,20 +454,44 @@ struct KeywordsTab: View {
                 .foregroundStyle(.secondary)
             Text("\(sample.popularityScore)")
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(popularityColor(for: sample.popularityScore))
+                .foregroundStyle(popularityColor(for: sample.popularityScore, provider: provider))
         }
         .padding(.horizontal, 5)
         .padding(.vertical, 2)
         .background(.background.tertiary, in: Capsule())
-        .help("\(provider.displayName): \(sample.popularityScore)/100, refreshed \(sample.fetchedAt.formatted(.relative(presentation: .named)))")
+        .help(providerHelp(provider: provider, sample: sample))
     }
 
-    private func popularityColor(for score: Int) -> Color {
-        switch score {
-        case 70...: return .green
-        case 40..<70: return .blue
-        case 20..<40: return .orange
-        default: return .secondary
+    private func providerHelp(provider: PopularityProvider, sample: KeywordPopularity) -> String {
+        switch provider {
+        case .serpCompetitionSignal:
+            let refreshed = "refreshed \(sample.fetchedAt.formatted(.relative(presentation: .named)))"
+            return "\(provider.displayName): \(sample.popularityScore)/100, \(refreshed). SERP-derived crowding signal - higher means more crowded, not more demand."
+        case .appleAdsPopularity:
+            let source = sample.sourcePeriod.map { "from Apple's \($0) report" }
+                ?? "fetched \(sample.fetchedAt.formatted(.relative(presentation: .named)))"
+            return "\(provider.displayName): \(sample.popularityScore)/100, \(source). Apple's relative search-popularity index for this storefront - higher means more searched. Not search volume."
+        }
+    }
+
+    /// Opposite polarity per provider: high competition is a warning (red),
+    /// high Apple popularity is an opportunity (green).
+    private func popularityColor(for score: Int, provider: PopularityProvider) -> Color {
+        switch provider {
+        case .appleAdsPopularity:
+            switch score {
+            case 70...: return .green
+            case 40..<70: return .blue
+            case 20..<40: return .orange
+            default: return .secondary
+            }
+        case .serpCompetitionSignal:
+            switch score {
+            case 70...: return .red
+            case 40..<70: return .orange
+            case 20..<40: return .blue
+            default: return .green
+            }
         }
     }
 
@@ -498,12 +523,12 @@ struct KeywordsTab: View {
 
     @ViewBuilder
     private func deltaPill(for kw: TrackedKeyword) -> some View {
-        let sorted = kw.rankings.sorted { $0.checkedAt > $1.checkedAt }
-        let cutoff = Date().addingTimeInterval(-7 * 86_400)
-        if let latest = sorted.first, let lp = latest.position,
-           let earlier = sorted.first(where: { $0.checkedAt <= cutoff }), let pp = earlier.position
-        {
-            let delta = lp - pp
+        // Single shared definition of the weekly delta (bounded 5-10 day
+        // look-back band) so this pill, the KPI strip, and the CSV export
+        // can never disagree - and none of them silently compare against
+        // months-old observations.
+        let readings = kw.rankings.map { (checkedAt: $0.checkedAt, position: $0.position) }
+        if let delta = OverallTrendAnalyzer.keywordDelta(readings: readings) {
             if delta == 0 {
                 Text("0").foregroundStyle(.secondary)
             } else {

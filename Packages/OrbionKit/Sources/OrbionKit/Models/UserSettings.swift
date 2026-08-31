@@ -18,6 +18,18 @@ public final class UserSettings {
     public var rawPayloadRetentionDays: Int = 30
     public var reviewRetentionDays: Int = 365
     public var aiGenerationRetentionDays: Int = 90
+    /// How long observation history (search-response snapshots, position
+    /// observations, popularity samples, chart snapshots) is kept. 0 = keep
+    /// indefinitely. Without this bound the database grows by hundreds of
+    /// thousands of rows per year.
+    public var observationRetentionDays: Int = 365
+    /// JSON-encoded `AppleAdsSweepState` - when the Apple Ads popularity sweep
+    /// last attempted each storefront.
+    public var appleAdsSweepStateJSON: Data?
+    /// When the 7-day free trial started (first launch). Nil on stores created
+    /// before monetization shipped - those get stamped on next launch, so
+    /// existing users start a fresh trial rather than being locked out.
+    public var trialStartedAt: Date?
     public var onboardingCompleted: Bool
     /// Whether the `orbion-mcp` helper may read tracked apps out of the shared
     /// database on behalf of an AI client.

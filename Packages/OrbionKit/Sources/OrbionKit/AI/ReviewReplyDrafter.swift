@@ -23,26 +23,23 @@ public enum ReviewReplyDrafter {
         }
     }
 
-    /// Returns a single suggested reply string. Throws if Foundation Models is
-    /// not available (the caller should hide the button or show an alert).
+    /// Returns a single suggested reply string. Heuristic-first: a rating-
+    /// banded template always works; Foundation Models writes a reply that
+    /// engages with the review's content when available.
     public static func draft(for review: Review, app: TrackedApp) async throws -> String {
         guard app.ownershipStatus.permitsReviewCollection else {
             throw ReviewAccessError.ownershipNotConfirmed
         }
-        guard #available(macOS 26, *) else {
-            throw DrafterError.unavailable(reason: "Requires macOS 26.")
+        if #available(macOS 26, *) {
+            #if canImport(FoundationModels)
+            let prompt = buildPrompt(review: review, app: app)
+            if let result = try? await FoundationModelsClient.shared.draftReviewReply(prompt: prompt) {
+                let reply = result.reply.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !reply.isEmpty { return reply }
+            }
+            #endif
         }
-        #if canImport(FoundationModels)
-        let prompt = buildPrompt(review: review, app: app)
-        do {
-            let result = try await FoundationModelsClient.shared.draftReviewReply(prompt: prompt)
-            return result.reply.trimmingCharacters(in: .whitespacesAndNewlines)
-        } catch {
-            throw DrafterError.generationFailed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-        }
-        #else
-        throw DrafterError.unavailable(reason: "FoundationModels framework not present.")
-        #endif
+        return ReviewReplyHeuristics.draft(for: review, appName: app.name)
     }
 
     private static func buildPrompt(review: Review, app: TrackedApp) -> String {

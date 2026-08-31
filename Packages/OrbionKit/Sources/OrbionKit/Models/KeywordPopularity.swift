@@ -3,16 +3,23 @@ import SwiftData
 
 public enum PopularityProvider: String, Codable, CaseIterable, Sendable {
     case serpCompetitionSignal = "orbion_serp_competition_signal"
+    /// Apple's own relative search-popularity index (1-100) from the Apple Ads
+    /// Platform API's search-term popularity report, fetched with the user's
+    /// own credentials. Relative popularity, not search volume; terms outside
+    /// Apple's coverage have no sample at all.
+    case appleAdsPopularity = "apple_ads_search_popularity"
 
     public var displayName: String {
         switch self {
         case .serpCompetitionSignal: return "SERP Competition Signal"
+        case .appleAdsPopularity: return "Apple Ads Popularity"
         }
     }
 
     public var shortBadge: String {
         switch self {
         case .serpCompetitionSignal: return "SERP"
+        case .appleAdsPopularity: return "ADS"
         }
     }
 }
@@ -27,6 +34,10 @@ public final class KeywordPopularity {
     public var bidHigh: Decimal?
     public var fetchedAt: Date
     public var providerRaw: String
+    /// The period the source data describes, when it differs from `fetchedAt`.
+    /// Apple Ads popularity is a monthly report, so this holds "YYYY-MM" -
+    /// showing `fetchedAt` alone would present month-old data as fresh.
+    public var sourcePeriod: String?
 
     public var trackedKeyword: TrackedKeyword?
 
@@ -49,6 +60,7 @@ public final class KeywordPopularity {
         bidHigh: Decimal? = nil,
         fetchedAt: Date = .now,
         provider: PopularityProvider = .serpCompetitionSignal,
+        sourcePeriod: String? = nil,
         trackedKeyword: TrackedKeyword? = nil
     ) {
         self.id = id
@@ -59,6 +71,7 @@ public final class KeywordPopularity {
         self.bidHigh = bidHigh
         self.fetchedAt = fetchedAt
         self.providerRaw = provider.rawValue
+        self.sourcePeriod = sourcePeriod
         self.trackedKeyword = trackedKeyword
     }
 }

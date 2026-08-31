@@ -114,14 +114,32 @@ public struct OutcomeReport: Codable, Sendable {
 
     public enum Verdict: String, Codable, Sendable { case worked, inconclusive, regressed }
 
-    /// Per-window snapshot. `avgDelta` is mean rank change across all target
-    /// keywords (negative = improved). `keywordsImproved` counts how many target
-    /// keywords moved up by at least 1 position.
+    /// Per-window snapshot. `avgDelta` is mean rank change across the target
+    /// keywords that were actually observed near the window's end (negative =
+    /// improved). `keywordsImproved` counts how many of those moved up by at
+    /// least 1 position. `keywordsMeasured` says how many of `keywordsTotal`
+    /// had a usable observation; nil on reports written before this field
+    /// existed.
     public struct Window: Codable, Sendable {
+        public init(
+            days: Int,
+            avgDelta: Double,
+            keywordsImproved: Int,
+            keywordsTotal: Int,
+            keywordsMeasured: Int? = nil
+        ) {
+            self.days = days
+            self.avgDelta = avgDelta
+            self.keywordsImproved = keywordsImproved
+            self.keywordsTotal = keywordsTotal
+            self.keywordsMeasured = keywordsMeasured
+        }
+
         public let days: Int
         public let avgDelta: Double
         public let keywordsImproved: Int
         public let keywordsTotal: Int
+        public let keywordsMeasured: Int?
     }
 
     public let computedAt: Date

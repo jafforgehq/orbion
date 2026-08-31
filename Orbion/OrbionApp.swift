@@ -9,29 +9,57 @@ import OrbionKit
 
 @main
 struct OrbionApp: App {
-    let container: ModelContainer
+    let container: ModelContainer?
+    /// Set when launch had to park an unopenable store (or failed entirely).
+    let storeFailureMessage: String?
 
     init() {
+        let schema = Schema(OrbionSchema.allModels)
+        let isUITesting = ProcessInfo.processInfo.arguments.contains("-ui-testing")
+        // Resolves to the App Group container so `orbion-mcp` can open the same
+        // database, falling back to the original in-container store when the
+        // group isn't reachable. See OrbionStore for the migration.
+        let (config, location) = OrbionStore.makeConfiguration(
+            schema: schema, inMemory: isUITesting)
         do {
-            let schema = Schema(OrbionSchema.allModels)
-            let isUITesting = ProcessInfo.processInfo.arguments.contains("-ui-testing")
-            // Resolves to the App Group container so `orbion-mcp` can open the same
-            // database, falling back to the original in-container store when the
-            // group isn't reachable. See OrbionStore for the migration.
-            let (config, location) = OrbionStore.makeConfiguration(
-                schema: schema, inMemory: isUITesting)
             container = try ModelContainer(for: schema, configurations: [config])
             OrbionStore.activeLocation = location
+            storeFailureMessage = nil
         } catch {
-            fatalError("Could not create ModelContainer: \(error)")
+            // A store the current schema can't open must not be a fatalError:
+            // for a paying user that converts one bad migration into an app
+            // that never launches again. Park the store (rename, never
+            // delete), start fresh, and say exactly what happened and where
+            // the old data lives.
+            if let url = location.url,
+               let parked = OrbionStore.setAsideIncompatibleStore(at: url),
+               let fresh = try? ModelContainer(for: schema, configurations: [config])
+            {
+                container = fresh
+                OrbionStore.activeLocation = location
+                storeFailureMessage = """
+                Orbion could not open its existing database with this version \
+                (\(error.localizedDescription)). Your previous data was preserved at \
+                \(parked.path) and Orbion started with a fresh database. If this \
+                happened right after an update, please report it.
+                """
+            } else {
+                container = nil
+                storeFailureMessage = "Orbion could not open or create its database: \(error.localizedDescription)"
+            }
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            if let container {
+                RootView()
+                    .modelContainer(container)
+                    .storeFailureNotice(storeFailureMessage)
+            } else {
+                StoreFailureView(message: storeFailureMessage ?? "Unknown database error.")
+            }
         }
-        .modelContainer(container)
         .defaultSize(width: 1180, height: 760)
         .windowToolbarStyle(.unifiedCompact)
         .commands {
@@ -69,9 +97,56 @@ struct OrbionApp: App {
         }
 
         Settings {
-            SettingsView()
-                .modelContainer(container)
+            if let container {
+                SettingsView()
+                    .modelContainer(container)
+            } else {
+                StoreFailureView(message: storeFailureMessage ?? "Unknown database error.")
+            }
         }
+    }
+}
+
+/// Shown instead of the app when the database can neither be opened nor
+/// recreated (e.g. the disk is full or the directory is unwritable).
+private struct StoreFailureView: View {
+    let message: String
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Orbion can't open its database", systemImage: "externaldrive.badge.exclamationmark")
+        } description: {
+            Text(message)
+                .textSelection(.enabled)
+        }
+        .frame(minWidth: 480, minHeight: 320)
+        .padding()
+    }
+}
+
+/// One-time notice after a launch that had to park an incompatible store.
+private struct StoreFailureNotice: ViewModifier {
+    let message: String?
+    @State private var dismissed = false
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Orbion started with a fresh database",
+            isPresented: Binding(
+                get: { message != nil && !dismissed },
+                set: { if !$0 { dismissed = true } }
+            )
+        ) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(message ?? "")
+        }
+    }
+}
+
+extension View {
+    func storeFailureNotice(_ message: String?) -> some View {
+        modifier(StoreFailureNotice(message: message))
     }
 }
 

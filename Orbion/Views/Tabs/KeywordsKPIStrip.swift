@@ -231,15 +231,13 @@ extension KeywordsKPIStrip {
             }
         }
 
-        // Movement vs the last ranking ≥7 days old (same pattern the row delta uses).
-        let cutoff = Date().addingTimeInterval(-7 * 86_400)
+        // Movement uses the shared bounded-band weekly delta (5-10 day
+        // look-back) so the strip agrees with the row pills and never compares
+        // against arbitrarily old observations.
         var movement = Movement()
-        for (kw, latestR) in latest {
-            guard let lp = latestR.position else { continue }
-            let sorted = kw.rankings.sorted { $0.checkedAt > $1.checkedAt }
-            guard let earlier = sorted.first(where: { $0.checkedAt <= cutoff && $0.position != nil }),
-                  let pp = earlier.position else { continue }
-            let delta = lp - pp
+        for (kw, _) in latest {
+            let readings = kw.rankings.map { (checkedAt: $0.checkedAt, position: $0.position) }
+            guard let delta = OverallTrendAnalyzer.keywordDelta(readings: readings) else { continue }
             if delta < 0 { movement.up += 1 }
             else if delta > 0 { movement.down += 1 }
             else { movement.flat += 1 }

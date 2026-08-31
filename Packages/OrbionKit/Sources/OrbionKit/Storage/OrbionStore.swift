@@ -189,6 +189,33 @@ public enum OrbionStore {
         }
     }
 
+    /// Last-resort launch recovery: preserves a store that `ModelContainer`
+    /// refused to open by renaming its three files with a timestamped
+    /// `.incompatible-…` suffix, clearing the way for a fresh store.
+    ///
+    /// The user's data is renamed, never deleted - a future build (or support
+    /// instructions) can recover it. Returns the parked main-store URL, or nil
+    /// when there was nothing to park or a rename failed (in which case
+    /// nothing was modified destructively; renames are attempted file-by-file
+    /// and a moved file stays moved).
+    public static func setAsideIncompatibleStore(at target: URL, now: Date = .now) -> URL? {
+        let fm = FileManager.default
+        let stamp = Int(now.timeIntervalSince1970)
+        var parkedMain: URL?
+        for suffix in ["", "-shm", "-wal"] {
+            let path = target.path + suffix
+            guard fm.fileExists(atPath: path) else { continue }
+            let parked = target.path + ".incompatible-\(stamp)" + suffix
+            do {
+                try fm.moveItem(atPath: path, toPath: parked)
+                if suffix.isEmpty { parkedMain = URL(fileURLWithPath: parked) }
+            } catch {
+                return parkedMain
+            }
+        }
+        return parkedMain
+    }
+
     /// Testable core of the migration.
     @discardableResult
     public static func migrateStoreIfNeeded(from legacy: URL, to target: URL) throws -> Bool {

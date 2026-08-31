@@ -25,6 +25,8 @@ struct RootView: View {
     @State private var showAddApp = false
     @State private var addAppPrefill: String?
     @State private var pendingDeletion: TrackedApp?
+    @State private var showPaywallSheet = false
+    private let subscription = SubscriptionManager.shared
 
     private var settings: UserSettings? { settingsArr.first }
 
@@ -33,6 +35,10 @@ struct RootView: View {
             if let settings {
                 if !settings.onboardingCompleted {
                     OnboardingView()
+                } else if !subscription.entitlement.hasAccess {
+                    // Trial lapsed, no subscription: the paywall is the app.
+                    // Fail-open states (.unknown) never land here.
+                    PaywallView()
                 } else {
                     mainSplitView
                 }
@@ -41,9 +47,19 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .sheet(isPresented: $showPaywallSheet) {
+            PaywallView(onDismiss: { showPaywallSheet = false })
+                .frame(minWidth: 560, minHeight: 620)
+        }
         .task {
             // Ensure settings row exists.
             let currentSettings = UserSettingsRepository.current(in: context)
+            // Stamp the trial start on first launch (or first launch after
+            // updating to a build with monetization) and hand it to StoreKit.
+            if currentSettings.trialStartedAt == nil {
+                try? UserSettingsRepository.update(in: context) { $0.trialStartedAt = .now }
+            }
+            subscription.configure(trialStartedAt: currentSettings.trialStartedAt ?? .now)
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-ui-test-seed-charts") {
                 currentSettings.onboardingCompleted = true
@@ -174,7 +190,8 @@ struct RootView: View {
                 onRequestDelete: { app in pendingDeletion = app },
                 onRetrySync: {
                     Task { await SyncCoordinator.shared.runDailyRefresh(context: context) }
-                }
+                },
+                onShowPaywall: { showPaywallSheet = true }
             )
         } detail: {
             DetailContainer(selection: selection, apps: apps)
@@ -188,12 +205,17 @@ private struct Sidebar: View {
     let onAddApp: () -> Void
     let onRequestDelete: (TrackedApp) -> Void
     let onRetrySync: () -> Void
+    let onShowPaywall: () -> Void
 
     private var progress: SyncProgress { SyncCoordinator.shared.progress }
+    private let subscription = SubscriptionManager.shared
 
     var body: some View {
         VStack(spacing: 0) {
             list
+            if case .trial(let daysLeft) = subscription.entitlement {
+                trialFooter(daysLeft: daysLeft)
+            }
             if progress.isRunning {
                 syncFooter
             } else if let error = progress.lastError {
@@ -209,6 +231,25 @@ private struct Sidebar: View {
                 .help("Add a new App Store app to track (⌘⇧N)")
             }
         }
+    }
+
+    private func trialFooter(daysLeft: Int) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "clock")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("Free trial — \(daysLeft) day\(daysLeft == 1 ? "" : "s") left")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("Subscribe") { onShowPaywall() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background.tertiary)
     }
 
     @ViewBuilder

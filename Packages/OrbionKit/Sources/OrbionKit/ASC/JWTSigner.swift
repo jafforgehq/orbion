@@ -29,20 +29,31 @@ public enum JWTSigner {
         now: Date = .now,
         lifetime: TimeInterval = defaultLifetime
     ) throws -> String {
+        try signES256(
+            privateKeyPEM: privateKeyPEM,
+            header: ["alg": "ES256", "kid": keyId, "typ": "JWT"],
+            payload: [
+                "iss": issuerId,
+                "iat": Int(now.timeIntervalSince1970),
+                "exp": Int(now.addingTimeInterval(lifetime).timeIntervalSince1970),
+                "aud": "appstoreconnect-v1",
+            ]
+        )
+    }
+
+    /// Signs an arbitrary header/payload pair with ES256. Used by every
+    /// Apple JWT credential flow (App Store Connect, Apple Ads client secret).
+    public static func signES256(
+        privateKeyPEM: String,
+        header: [String: String],
+        payload: [String: Any]
+    ) throws -> String {
         let key: P256.Signing.PrivateKey
         do {
             key = try P256.Signing.PrivateKey(pemRepresentation: privateKeyPEM)
         } catch {
             throw JWTSignerError.invalidPrivateKey(underlying: error)
         }
-
-        let header: [String: String] = ["alg": "ES256", "kid": keyId, "typ": "JWT"]
-        let payload: [String: Any] = [
-            "iss": issuerId,
-            "iat": Int(now.timeIntervalSince1970),
-            "exp": Int(now.addingTimeInterval(lifetime).timeIntervalSince1970),
-            "aud": "appstoreconnect-v1",
-        ]
 
         let headerData: Data
         let payloadData: Data
