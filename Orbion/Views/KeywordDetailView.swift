@@ -57,17 +57,24 @@ struct KeywordDetailView: View {
     }
 
     private var demandSourcesCard: some View {
-        let providers: [PopularityProvider] = [.serpCompetitionSignal]
-        let rows: [(provider: PopularityProvider, sample: KeywordPopularity?)] = providers.map { p in
+        let providers: [PopularityProvider] = [.appleAdsPopularity, .serpCompetitionSignal]
+        let rows: [(provider: PopularityProvider, sample: KeywordPopularity?)] = providers.compactMap { p in
             let sample = keyword.popularitySamples
                 .filter { $0.provider == p }
                 .max(by: { $0.fetchedAt < $1.fetchedAt })
+            // The Apple Ads row is hidden entirely when the integration isn't
+            // connected - a permanent "-" row would read as a defect to users
+            // who can't create an Apple Ads account at all. When connected but
+            // uncovered, the row stays visible and says so (below).
+            if p == .appleAdsPopularity && sample == nil && !AppleAdsCredentials.isConfigured {
+                return nil
+            }
             return (p, sample)
         }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("SERP competition signal").font(.headline)
-                Text("SERP-derived signal scored 0-100")
+                Text("Keyword signals").font(.headline)
+                Text("Each scored 0-100 by its own source")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -98,10 +105,15 @@ struct KeywordDetailView: View {
                 VStack(alignment: .trailing, spacing: 1) {
                     Text("\(s.popularityScore)")
                         .font(.title3.monospacedDigit())
-                        .foregroundStyle(scoreColor(for: s.popularityScore))
-                    Text(s.fetchedAt.formatted(.relative(presentation: .named)))
+                        .foregroundStyle(scoreColor(for: s.popularityScore, provider: provider))
+                    Text(sampleAgeText(s))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
+            } else if provider == .appleAdsPopularity {
+                Text("Below Apple's coverage")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .help("Apple's search-term report only includes terms with meaningful search traffic (roughly the top 500 per country and genre). This keyword has no row - that means it's below Apple's reporting threshold, not that its popularity is zero.")
             } else {
                 Text("-").foregroundStyle(.tertiary)
             }
@@ -114,16 +126,40 @@ struct KeywordDetailView: View {
     private func providerDescription(_ provider: PopularityProvider) -> String {
         switch provider {
         case .serpCompetitionSignal:
-            return "Calculated from this keyword's observed Apple Search results: result depth, rating counts, and title-match concentration. It is not search volume, market demand, or revenue."
+            return "Calculated from this keyword's observed Apple Search results: result depth, rating counts, and title-match concentration. Higher = more crowded. It is not search volume, market demand, or revenue."
+        case .appleAdsPopularity:
+            return "Apple's own relative search-popularity index for this storefront, read from the Apple Ads search-term report with your credentials. Higher = more searched. Relative popularity, not search volume."
         }
     }
 
-    private func scoreColor(for score: Int) -> Color {
-        switch score {
-        case 70...: return .green
-        case 40..<70: return .blue
-        case 20..<40: return .orange
-        default: return .secondary
+    /// Monthly-report samples are labeled by the period the data describes;
+    /// only live-computed signals get a "fetched" relative date.
+    private func sampleAgeText(_ sample: KeywordPopularity) -> String {
+        if let period = sample.sourcePeriod {
+            return "Apple's \(period) report"
+        }
+        return sample.fetchedAt.formatted(.relative(presentation: .named))
+    }
+
+    /// The two signals have opposite polarity: high competition is a warning,
+    /// high popularity is an opportunity. Sharing one green-is-high ramp would
+    /// present a crowded market and a popular keyword as the same good news.
+    private func scoreColor(for score: Int, provider: PopularityProvider) -> Color {
+        switch provider {
+        case .appleAdsPopularity:
+            switch score {
+            case 70...: return .green
+            case 40..<70: return .blue
+            case 20..<40: return .orange
+            default: return .secondary
+            }
+        case .serpCompetitionSignal:
+            switch score {
+            case 70...: return .red
+            case 40..<70: return .orange
+            case 20..<40: return .blue
+            default: return .green
+            }
         }
     }
 

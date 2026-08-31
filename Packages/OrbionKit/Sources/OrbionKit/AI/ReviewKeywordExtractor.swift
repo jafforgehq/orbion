@@ -35,39 +35,43 @@ public enum ReviewKeywordExtractor {
     private static let minimumReviews = 8
     private static let maxReviewsPerCall = 60
 
+    /// Heuristic-first: phrase mining over review text always works;
+    /// Foundation Models produces cleaner concept-level candidates when
+    /// available.
     public static func extract(forApp app: TrackedApp) async throws -> [ReviewKeywordCandidate] {
         guard app.ownershipStatus.permitsReviewCollection else {
             throw ReviewAccessError.ownershipNotConfirmed
-        }
-        guard #available(macOS 26, *) else {
-            throw ExtractError.unavailable(reason: "Requires macOS 26.")
         }
         let reviews = app.reviews.sorted { $0.submittedAt > $1.submittedAt }
         if reviews.count < minimumReviews {
             throw ExtractError.notEnoughReviews(have: reviews.count, need: minimumReviews)
         }
-        #if canImport(FoundationModels)
-        let trimmed = Array(reviews.prefix(maxReviewsPerCall))
-        let prompt = buildPrompt(reviews: trimmed, app: app)
-        do {
-            let result = try await FoundationModelsClient.shared.extractKeywordsFromReviews(prompt: prompt)
-            // Filter out keywords already tracked.
-            let already = Set(app.trackedKeywords.filter { $0.status != .deleted }.map { $0.keyword.lowercased() })
-            return result.keywords
-                .map {
-                    ReviewKeywordCandidate(
-                        keyword: $0.keyword.lowercased().trimmingCharacters(in: .whitespacesAndNewlines),
-                        reason: $0.reason,
-                        mentionCount: $0.mentionCount
-                    )
-                }
-                .filter { !$0.keyword.isEmpty && !already.contains($0.keyword) }
-        } catch {
-            throw ExtractError.generationFailed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        let already = Set(app.trackedKeywords.filter { $0.status != .deleted }.map { $0.keyword.lowercased() })
+
+        if #available(macOS 26, *) {
+            #if canImport(FoundationModels)
+            let trimmed = Array(reviews.prefix(maxReviewsPerCall))
+            let prompt = buildPrompt(reviews: trimmed, app: app)
+            if let result = try? await FoundationModelsClient.shared.extractKeywordsFromReviews(prompt: prompt) {
+                let candidates = result.keywords
+                    .map {
+                        ReviewKeywordCandidate(
+                            keyword: $0.keyword.lowercased().trimmingCharacters(in: .whitespacesAndNewlines),
+                            reason: $0.reason,
+                            mentionCount: $0.mentionCount
+                        )
+                    }
+                    .filter { !$0.keyword.isEmpty && !already.contains($0.keyword) }
+                if !candidates.isEmpty { return candidates }
+            }
+            #endif
         }
-        #else
-        throw ExtractError.unavailable(reason: "FoundationModels framework not present.")
-        #endif
+
+        return ReviewKeywordHeuristics.extract(
+            reviews: reviews.prefix(maxReviewsPerCall).map { (title: $0.title, body: $0.body) },
+            appName: app.name,
+            excluding: already
+        )
     }
 
     private static func buildPrompt(reviews: [Review], app: TrackedApp) -> String {

@@ -37,29 +37,26 @@ public enum ResearchInsighter {
         }
     }
 
+    /// Heuristic-first: the deterministic summary and title-mined variants
+    /// always work; Foundation Models writes a sharper angle when available.
     public static func generate(for analysis: KeywordResearchResult) async throws -> ResearchInsight {
-        guard #available(macOS 26, *) else {
-            throw InsighterError.unavailable(reason: "Requires macOS 26.")
-        }
-        #if canImport(FoundationModels)
-        let prompt = buildPrompt(for: analysis)
-        do {
-            let fm = try await FoundationModelsClient.shared.researchInsights(prompt: prompt)
-            let variants = fm.longTailVariants.compactMap { v -> ResearchInsight.Variant? in
-                let kw = v.keyword.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !kw.isEmpty, kw != analysis.keyword.lowercased() else { return nil }
-                return ResearchInsight.Variant(keyword: kw, rationale: v.rationale)
+        if #available(macOS 26, *) {
+            #if canImport(FoundationModels)
+            let prompt = buildPrompt(for: analysis)
+            if let fm = try? await FoundationModelsClient.shared.researchInsights(prompt: prompt) {
+                let variants = fm.longTailVariants.compactMap { v -> ResearchInsight.Variant? in
+                    let kw = v.keyword.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !kw.isEmpty, kw != analysis.keyword.lowercased() else { return nil }
+                    return ResearchInsight.Variant(keyword: kw, rationale: v.rationale)
+                }
+                let angle = fm.positioningAngle.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !angle.isEmpty {
+                    return ResearchInsight(positioningAngle: angle, variants: variants)
+                }
             }
-            return ResearchInsight(
-                positioningAngle: fm.positioningAngle.trimmingCharacters(in: .whitespacesAndNewlines),
-                variants: variants
-            )
-        } catch {
-            throw InsighterError.generationFailed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            #endif
         }
-        #else
-        throw InsighterError.unavailable(reason: "FoundationModels framework not present.")
-        #endif
+        return ResearchInsightHeuristics.insight(for: analysis)
     }
 
     private static func buildPrompt(for analysis: KeywordResearchResult) -> String {

@@ -8,6 +8,9 @@ public enum WeeklyReportStatus: String, Codable, CaseIterable {
 public enum AIProvider: String, Codable, CaseIterable {
     case foundationModels = "foundation_models"
     case anthropic
+    /// Deterministic generation with no model involved. Recording this
+    /// truthfully matters: a report must not claim an AI provider it didn't use.
+    case orbionHeuristic = "orbion_heuristic"
 }
 
 @Model

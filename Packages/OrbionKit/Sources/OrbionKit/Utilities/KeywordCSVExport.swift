@@ -18,8 +18,7 @@ public enum KeywordCSVExport {
         )
         let keywords = (try? context.fetch(descriptor)) ?? []
         var lines: [String] = []
-        lines.append("app,keyword,country,status,latest_observed_position,serp_competition_signal,last_observed_at,7d_position_change")
-        let cutoff = Date().addingTimeInterval(-7 * 86_400)
+        lines.append("app,keyword,country,status,latest_observed_position,serp_competition_signal,apple_ads_popularity,apple_ads_report_month,last_observed_at,7d_position_change")
         for kw in keywords where kw.status != .deleted {
             let app = kw.app?.name ?? ""
             let sortedRankings = kw.rankings.sorted { $0.checkedAt > $1.checkedAt }
@@ -27,19 +26,22 @@ public enum KeywordCSVExport {
             let latestRank = latest?.position.map(String.init) ?? ""
             let lastChecked = latest.map { ISO8601DateFormatter().string(from: $0.checkedAt) } ?? ""
 
-            let serpCompetitionSignal: String = {
-                guard let score = kw.popularitySamples
-                    .filter({ $0.provider == .serpCompetitionSignal })
-                    .max(by: { $0.fetchedAt < $1.fetchedAt })?
-                    .popularityScore else { return "" }
-                return String(score)
-            }()
+            func latestSample(_ provider: PopularityProvider) -> KeywordPopularity? {
+                kw.popularitySamples
+                    .filter { $0.provider == provider }
+                    .max(by: { $0.fetchedAt < $1.fetchedAt })
+            }
+            let serpCompetitionSignal = latestSample(.serpCompetitionSignal)
+                .map { String($0.popularityScore) } ?? ""
+            let adsSample = latestSample(.appleAdsPopularity)
+            let adsPopularity = adsSample.map { String($0.popularityScore) } ?? ""
+            let adsMonth = adsSample?.sourcePeriod ?? ""
 
-            let earlier = sortedRankings.first(where: { $0.checkedAt <= cutoff })
-            let delta: String = {
-                guard let lp = latest?.position, let pp = earlier?.position else { return "" }
-                return String(lp - pp)
-            }()
+            // Same bounded weekly delta as the UI; empty when unmeasured
+            // rather than a comparison against arbitrarily old rows.
+            let readings = kw.rankings.map { (checkedAt: $0.checkedAt, position: $0.position) }
+            let delta = OverallTrendAnalyzer.keywordDelta(readings: readings)
+                .map(String.init) ?? ""
 
             lines.append([
                 csvEscape(app),
@@ -48,6 +50,8 @@ public enum KeywordCSVExport {
                 kw.status.rawValue,
                 latestRank,
                 serpCompetitionSignal,
+                adsPopularity,
+                adsMonth,
                 lastChecked,
                 delta,
             ].joined(separator: ","))

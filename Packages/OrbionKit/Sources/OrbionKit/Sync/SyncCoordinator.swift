@@ -15,6 +15,7 @@ public enum SyncStep: String, Sendable, CaseIterable {
     case metadata = "Snapshotting metadata"
     case reviews = "Fetching reviews"
     case appleCharts = "Recording official Apple charts"
+    case appleAdsPopularity = "Fetching Apple Ads popularity"
 }
 
 public struct SyncIssue: Identifiable, Sendable {
@@ -188,6 +189,14 @@ public final class SyncCoordinator {
 
     /// Daily refresh - fans out one search per unique (keyword, country) pair.
     public func runDailyRefresh(context: ModelContext) async {
+        // Re-entrancy guard. Every entry point funnels here (⌘R, launch
+        // auto-sync, Sync Now buttons, post-import kick), and only some of the
+        // buttons disable themselves while a sync runs. Overlapping runs would
+        // insert duplicate snapshot/ranking rows for the same instant and race
+        // on the shared progress object, so the guard lives here rather than
+        // at N call sites. isRunning is only mutated on the main actor, and
+        // there is no suspension between the check and the set.
+        guard !progress.isRunning else { return }
         progress.isRunning = true
         progress.lastError = nil
         progress.issues = []
@@ -212,6 +221,7 @@ public final class SyncCoordinator {
             try await reviewSweep(context: context)
             await appleChartSweep(context: context)
             await serpCompetitionSweep(context: context)
+            await appleAdsPopularitySweep(context: context)
             // Score outcomes last - after we have the freshest ranks, the
             // 7/14/28-day windows reflect post-adoption movement accurately.
             await OutcomeScorer.score(in: context)
@@ -528,6 +538,71 @@ public final class SyncCoordinator {
             context.insert(row)
         }
         try? context.save()
+    }
+
+    /// Looks tracked keywords up in Apple's monthly search-term popularity
+    /// report, fetched with the user's own Apple Ads credentials. Optional:
+    /// silently skipped when no credentials are connected (Apple Ads accounts
+    /// are not available in every country). Keywords Apple doesn't cover get
+    /// no sample - absence means "below Apple's coverage", not zero.
+    private func appleAdsPopularitySweep(context: ModelContext) async {
+        guard AppleAdsCredentials.isConfigured else { return }
+        progress.currentStep = .appleAdsPopularity
+
+        let active = (try? context.fetch(FetchDescriptor<TrackedKeyword>(
+            predicate: #Predicate { $0.statusRaw == "active" }
+        ))) ?? []
+        guard !active.isEmpty else { return }
+
+        let byCountry = Dictionary(grouping: active, by: \.country)
+        progress.totalCount = byCountry.count
+        progress.processedCount = 0
+
+        var sweepState = AppleAdsSweepState.load(in: context)
+
+        for (country, keywords) in byCountry {
+            defer { progress.processedCount += 1 }
+
+            // The report is monthly; re-attempting weekly keeps a new month's
+            // numbers reasonably current without re-downloading a table that
+            // cannot have changed. The skip is keyed on the last *attempt* -
+            // not on samples existing - because keywords below Apple's
+            // coverage never produce a sample, and keying on samples would
+            // re-download the full storefront table on every sync forever.
+            // A keyword added since the last attempt re-triggers the fetch so
+            // new keywords don't wait out the week.
+            let weekAgo = Date().addingTimeInterval(-7 * 86_400)
+            if let lastAttempt = sweepState.lastAttemptByCountry[country],
+               lastAttempt > weekAgo,
+               !keywords.contains(where: { $0.createdAt > lastAttempt })
+            {
+                continue
+            }
+            sweepState.lastAttemptByCountry[country] = .now
+            sweepState.save(in: context)
+
+            do {
+                let table = try await AppleAdsClient.shared.popularityTable(country: country)
+                guard !table.isEmpty else { continue }
+                for keyword in keywords {
+                    guard let entry = table.entry(forKeyword: keyword.keyword) else { continue }
+                    context.insert(KeywordPopularity(
+                        keyword: keyword.keyword,
+                        country: keyword.country,
+                        popularityScore: entry.searchPopularity1to100,
+                        fetchedAt: .now,
+                        provider: .appleAdsPopularity,
+                        sourcePeriod: entry.month,
+                        trackedKeyword: keyword
+                    ))
+                }
+                try? context.save()
+            } catch is CancellationError {
+                return
+            } catch {
+                recordIssue(step: .appleAdsPopularity, subject: country.uppercased(), error: error)
+            }
+        }
     }
 
     private func reviewSweep(context: ModelContext) async throws {

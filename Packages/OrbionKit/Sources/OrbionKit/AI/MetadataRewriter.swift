@@ -55,33 +55,41 @@ public enum MetadataRewriter {
         }
     }
 
+    /// Heuristic-first: the deterministic drafts always work (they're what
+    /// keeps the rewrite → track → verdict loop usable on every Mac);
+    /// Foundation Models replaces them with better copy when available.
     public static func rewrite(
         field: Field,
         targetKeywords: [String],
         currentText: String?,
         app: TrackedApp
     ) async throws -> [RewriteCandidate] {
-        guard #available(macOS 26, *) else {
-            throw RewriteError.unavailable(reason: "Requires macOS 26.")
-        }
-        #if canImport(FoundationModels)
-        let prompt = buildPrompt(field: field, targets: targetKeywords, currentText: currentText, app: app)
-        do {
-            let result = try await FoundationModelsClient.shared.rewriteMetadata(prompt: prompt)
-            return result.candidates.map {
-                RewriteCandidate(
-                    text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines),
-                    keywordsCovered: $0.keywordsCovered,
-                    rationale: $0.rationale,
-                    charLimit: field.charLimit
-                )
+        if #available(macOS 26, *) {
+            #if canImport(FoundationModels)
+            let prompt = buildPrompt(field: field, targets: targetKeywords, currentText: currentText, app: app)
+            if let result = try? await FoundationModelsClient.shared.rewriteMetadata(prompt: prompt) {
+                let candidates = result.candidates.map {
+                    RewriteCandidate(
+                        text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                        keywordsCovered: $0.keywordsCovered,
+                        rationale: $0.rationale,
+                        charLimit: field.charLimit
+                    )
+                }
+                if !candidates.isEmpty { return candidates }
             }
-        } catch {
-            throw RewriteError.generationFailed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+            #endif
         }
-        #else
-        throw RewriteError.unavailable(reason: "FoundationModels framework not present.")
-        #endif
+        let heuristic = MetadataRewriteHeuristics.candidates(
+            field: field,
+            targetKeywords: targetKeywords,
+            currentText: currentText,
+            appName: app.name
+        )
+        guard !heuristic.isEmpty else {
+            throw RewriteError.generationFailed("Couldn't build candidates - add at least one target keyword.")
+        }
+        return heuristic
     }
 
     private static func buildPrompt(field: Field, targets: [String], currentText: String?, app: TrackedApp) -> String {

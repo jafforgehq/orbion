@@ -15,9 +15,11 @@ public enum DataRetentionManager {
         public var rawPayloadsCleared = 0
         public var reviewsDeleted = 0
         public var aiLogsDeleted = 0
+        public var observationsDeleted = 0
 
         public var hasChanges: Bool {
             rawPayloadsCleared > 0 || reviewsDeleted > 0 || aiLogsDeleted > 0
+                || observationsDeleted > 0
         }
     }
 
@@ -76,7 +78,70 @@ public enum DataRetentionManager {
             }
         }
 
+        summary.observationsDeleted = pruneObservations(in: context, settings: settings, now: now)
+
         if summary.hasChanges { try? context.save() }
         return summary
+    }
+
+    /// Deletes observation history older than `observationRetentionDays`.
+    ///
+    /// These are the tables that actually grow: every sync inserts one
+    /// SerpSnapshot + up to 50 SerpResult rows per (keyword, country), one
+    /// KeywordRanking per keyword, popularity samples, and chart snapshots.
+    /// Without a bound that is hundreds of thousands of rows per year.
+    /// Fetches are predicated on the cutoff so this never loads whole tables.
+    /// Children (SerpResult, AppleChartEntry) cascade from their snapshots.
+    private static func pruneObservations(
+        in context: ModelContext, settings: UserSettings, now: Date
+    ) -> Int {
+        var deleted = 0
+
+        // Orphaned popularity samples from the pre-cascade era are unreachable
+        // from any UI; remove them regardless of the retention setting.
+        let orphans = (try? context.fetch(FetchDescriptor<KeywordPopularity>(
+            predicate: #Predicate { $0.trackedKeyword == nil }
+        ))) ?? []
+        for orphan in orphans {
+            context.delete(orphan)
+            deleted += 1
+        }
+
+        guard settings.observationRetentionDays > 0 else { return deleted }
+        let cutoff = now.addingTimeInterval(-Double(settings.observationRetentionDays) * 86_400)
+
+        let serp = (try? context.fetch(FetchDescriptor<SerpSnapshot>(
+            predicate: #Predicate { $0.fetchedAt < cutoff }
+        ))) ?? []
+        for snapshot in serp {
+            context.delete(snapshot)
+            deleted += 1
+        }
+
+        let rankings = (try? context.fetch(FetchDescriptor<KeywordRanking>(
+            predicate: #Predicate { $0.checkedAt < cutoff }
+        ))) ?? []
+        for ranking in rankings {
+            context.delete(ranking)
+            deleted += 1
+        }
+
+        let popularity = (try? context.fetch(FetchDescriptor<KeywordPopularity>(
+            predicate: #Predicate { $0.fetchedAt < cutoff }
+        ))) ?? []
+        for sample in popularity {
+            context.delete(sample)
+            deleted += 1
+        }
+
+        let charts = (try? context.fetch(FetchDescriptor<AppleChartSnapshot>(
+            predicate: #Predicate { $0.fetchedAt < cutoff }
+        ))) ?? []
+        for snapshot in charts {
+            context.delete(snapshot)
+            deleted += 1
+        }
+
+        return deleted
     }
 }

@@ -23,7 +23,10 @@ public final class TrackedKeyword {
     @Relationship(deleteRule: .cascade, inverse: \KeywordRanking.trackedKeyword)
     public var rankings: [KeywordRanking] = []
 
-    @Relationship(deleteRule: .nullify, inverse: \KeywordPopularity.trackedKeyword)
+    /// Cascade: popularity samples have no meaning without their keyword, and
+    /// nullify left permanently-orphaned rows behind on keyword deletion.
+    /// (Unlike `rankings`, there is no second cascade path converging here.)
+    @Relationship(deleteRule: .cascade, inverse: \KeywordPopularity.trackedKeyword)
     public var popularitySamples: [KeywordPopularity] = []
 
     @Relationship(deleteRule: .cascade, inverse: \CompetitorKeywordOverlap.trackedKeyword)

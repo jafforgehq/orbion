@@ -26,6 +26,28 @@ public enum OutcomeScorer {
     /// declaring "inconclusive" rather than crowing about a false positive.
     public static let verdictThreshold: Double = 3.0
 
+    /// How far before a window's end an observation may sit and still count as
+    /// measuring that window. Without this bound, a user who stopped opening
+    /// the app after adopting a rewrite would have windows scored against the
+    /// adoption-day snapshot (fabricating "inconclusive"), or against no row
+    /// at all (fabricating position 201 and a false "regressed" notification).
+    /// Four days tolerates weekend gaps in an otherwise daily cadence.
+    public static let readingTolerance: TimeInterval = 4 * 86_400
+
+    /// The observation that measures a window: the latest reading at or before
+    /// `windowEnd`, but no older than `windowEnd - readingTolerance`. Returns
+    /// nil when the window simply wasn't measured - callers must skip the
+    /// keyword rather than substitute a value. Pure, for tests.
+    static func selectReading(
+        from readings: [(checkedAt: Date, position: Int?)],
+        windowEnd: Date,
+        tolerance: TimeInterval = readingTolerance
+    ) -> (checkedAt: Date, position: Int?)? {
+        readings
+            .filter { $0.checkedAt <= windowEnd && $0.checkedAt >= windowEnd - tolerance }
+            .max(by: { $0.checkedAt < $1.checkedAt })
+    }
+
     /// Pure verdict mapping. Extracted so tests can exercise the threshold
     /// without standing up SwiftData fixtures.
     public static func verdict(forAvgDelta avg: Double) -> OutcomeReport.Verdict {
@@ -51,13 +73,19 @@ public enum OutcomeScorer {
             if daysSince < Double(windowDays.first ?? 7) { continue }
 
             guard let baseline = decodeBaseline(change.baselineRanksJSON) else { continue }
-            let report = buildReport(
+            guard let report = buildReport(
                 baseline: baseline,
                 targetKeywords: change.targetKeywords,
                 adoptedAt: adoptedAt,
                 app: app
-            )
-            change.outcomeJSON = (try? JSONEncoder().encode(report)) ?? change.outcomeJSON
+            ) else {
+                // No window had usable observations (tracking lapsed). Leave
+                // the change pending rather than fabricating a verdict.
+                continue
+            }
+            if let encoded = try? JSONEncoder().encode(report) {
+                change.outcomeJSON = encoded
+            }
 
             // Fire a notification on the first verdict transition. Rewriting
             // notifiedVerdictRaw makes this idempotent across sync runs.
@@ -109,12 +137,14 @@ public enum OutcomeScorer {
         return (try? JSONEncoder().encode(payload)) ?? Data()
     }
 
+    /// Returns nil when no elapsed window had usable observations - the
+    /// caller must leave the change pending rather than record a verdict.
     private static func buildReport(
         baseline: [String: Int?],
         targetKeywords: [String],
         adoptedAt: Date,
         app: TrackedApp
-    ) -> OutcomeReport {
+    ) -> OutcomeReport? {
         var windows: [OutcomeReport.Window] = []
         var bestKeyword: String?
         var bestDelta: Int?
@@ -123,12 +153,12 @@ public enum OutcomeScorer {
             let windowEnd = adoptedAt.addingTimeInterval(Double(days) * 86_400)
             // Only score windows that have actually elapsed.
             if windowEnd > Date() { break }
-            let window = scoreWindow(
+            guard let window = scoreWindow(
                 baseline: baseline,
                 targetKeywords: targetKeywords,
                 windowEnd: windowEnd,
                 app: app
-            )
+            ) else { continue }
             windows.append(window.report(days: days))
             // Track best keyword/delta in this window - overwrites with each
             // longer window so the final values reflect the latest read.
@@ -138,9 +168,8 @@ public enum OutcomeScorer {
             }
         }
 
-        let latest = windows.last
-        let avg = latest?.avgDelta ?? 0
-        let verdict = Self.verdict(forAvgDelta: avg)
+        guard let latest = windows.last else { return nil }
+        let verdict = Self.verdict(forAvgDelta: latest.avgDelta)
 
         return OutcomeReport(
             computedAt: .now,
@@ -155,36 +184,48 @@ public enum OutcomeScorer {
         let avgDelta: Double
         let improved: Int
         let total: Int
+        let measured: Int
         let bestKeyword: String?
         let bestDelta: Int?
         func report(days: Int) -> OutcomeReport.Window {
-            .init(days: days, avgDelta: avgDelta, keywordsImproved: improved, keywordsTotal: total)
+            .init(
+                days: days,
+                avgDelta: avgDelta,
+                keywordsImproved: improved,
+                keywordsTotal: total,
+                keywordsMeasured: measured
+            )
         }
     }
 
+    /// Returns nil when no target keyword has an observation inside the
+    /// window's tolerance band - a window measured by nothing scores nothing.
     private static func scoreWindow(
         baseline: [String: Int?],
         targetKeywords: [String],
         windowEnd: Date,
         app: TrackedApp
-    ) -> WindowScore {
+    ) -> WindowScore? {
+        let keywords = targetKeywords.map { $0.lowercased() }
         var deltas: [(String, Int)] = []
-        for keyword in targetKeywords.map({ $0.lowercased() }) {
-            // Find the ranking closest to (but not after) windowEnd.
-            let candidate = app.rankings
-                .filter { $0.keyword.lowercased() == keyword && $0.checkedAt <= windowEnd }
-                .sorted { $0.checkedAt > $1.checkedAt }
-                .first
+        for keyword in keywords {
+            let readings = app.rankings
+                .filter { $0.keyword.lowercased() == keyword }
+                .map { (checkedAt: $0.checkedAt, position: $0.position) }
+            // Only a reading actually taken near the window's end measures the
+            // window. A missing reading means the window wasn't observed for
+            // this keyword - skip it. A reading with position == nil is a real
+            // observation ("searched, not in the top 200") and scores as 201.
+            guard let reading = selectReading(from: readings, windowEnd: windowEnd) else {
+                continue
+            }
             // Treat "not in top 200" as 201 for delta math - slight optimism
             // bias but consistent with how the keywords table renders rank.
             let baselinePos = baseline[keyword].flatMap { $0 } ?? 201
-            let endPos = candidate?.position ?? 201
-            let delta = endPos - baselinePos
-            deltas.append((keyword, delta))
+            let endPos = reading.position ?? 201
+            deltas.append((keyword, endPos - baselinePos))
         }
-        guard !deltas.isEmpty else {
-            return WindowScore(avgDelta: 0, improved: 0, total: 0, bestKeyword: nil, bestDelta: nil)
-        }
+        guard !deltas.isEmpty else { return nil }
         let avg = Double(deltas.reduce(0) { $0 + $1.1 }) / Double(deltas.count)
         let improved = deltas.filter { $0.1 < 0 }.count
         // Best = most-improved (most negative) delta.
@@ -192,7 +233,8 @@ public enum OutcomeScorer {
         return WindowScore(
             avgDelta: avg,
             improved: improved,
-            total: deltas.count,
+            total: keywords.count,
+            measured: deltas.count,
             bestKeyword: best?.0,
             bestDelta: best?.1
         )

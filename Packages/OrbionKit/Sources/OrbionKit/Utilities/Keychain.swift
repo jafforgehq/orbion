@@ -94,4 +94,9 @@ public enum KeychainAccount {
     public static let ascIssuerId = "asc.issuerId"
     public static let ascKeyId = "asc.keyId"
     public static let ascPrivateKey = "asc.privateKeyPEM"
+    public static let appleAdsClientId = "appleads.clientId"
+    public static let appleAdsTeamId = "appleads.teamId"
+    public static let appleAdsKeyId = "appleads.keyId"
+    public static let appleAdsPrivateKey = "appleads.privateKeyPEM"
+    public static let appleAdsAdAccountId = "appleads.adAccountId"
 }

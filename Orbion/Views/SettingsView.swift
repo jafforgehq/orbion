@@ -17,6 +17,8 @@ struct SettingsView: View {
                 .tabItem { Label("AI", systemImage: "sparkles") }
             ASCSettingsTab()
                 .tabItem { Label("App Store Connect", systemImage: "key.fill") }
+            AppleAdsSettingsTab()
+                .tabItem { Label("Apple Ads", systemImage: "megaphone") }
             MCPSettingsTab()
                 .tabItem { Label("AI Tools", systemImage: "puzzlepiece.extension") }
             DataSettingsTab()
@@ -24,7 +26,7 @@ struct SettingsView: View {
             PrivacyAndSourcesTab()
                 .tabItem { Label("Privacy", systemImage: "hand.raised") }
         }
-        .frame(width: 560, height: 460)
+        .frame(width: 640, height: 460)
     }
 }
 
@@ -51,9 +53,24 @@ private struct PrivacyAndSourcesTab: View {
                     url: URL(string: "https://rss.marketingtools.apple.com/")!
                 )
                 sourceRow(
+                    "Customer reviews",
+                    detail: "Recent public reviews from Apple's customer-reviews RSS feed, fetched only for apps you confirm you manage.",
+                    url: URL(string: "https://itunes.apple.com/")!
+                )
+                sourceRow(
+                    "Search suggestions",
+                    detail: "Apple's App Store search-suggestion (hints) endpoint, used by keyword research to expand terms. It is undocumented and carries no compatibility promise; when it is unavailable Orbion falls back to mining observed result titles.",
+                    url: URL(string: "https://search.itunes.apple.com/")!
+                )
+                sourceRow(
                     "Your app metadata",
                     detail: "Optional App Store Connect access uses credentials stored in Keychain and only reads apps available to that account.",
                     url: URL(string: "https://developer.apple.com/documentation/appstoreconnectapi")!
+                )
+                sourceRow(
+                    "Keyword popularity",
+                    detail: "Optional Apple Ads Platform API access reads Apple's monthly search-term popularity report with your own credentials. Scores are Apple's relative 1-100 popularity index, not search volume.",
+                    url: URL(string: "https://developer.apple.com/documentation/apple-ads-platform-api")!
                 )
             }
 
@@ -304,6 +321,160 @@ private struct StatusRow: View {
     }
 }
 
+// MARK: - Apple Ads
+
+private struct AppleAdsSettingsTab: View {
+    @State private var isConfigured: Bool = AppleAdsCredentials.isConfigured
+    @State private var clientId: String = ""
+    @State private var teamId: String = ""
+    @State private var keyId: String = ""
+    @State private var privateKeyPEM: String = ""
+    @State private var pickedFileName: String?
+    @State private var showImporter = false
+    @State private var testInFlight = false
+    @State private var status: ASCSettingsTab.Status?
+
+    var body: some View {
+        Form {
+            Section("Apple Ads API (optional · beta)") {
+                Text("Connecting your Apple Ads API credentials adds Apple's own search-term popularity index (1–100) next to tracked keywords. It is a relative popularity ranking, not search volume, and only covers terms Apple reports for a storefront. Credentials live in your macOS Keychain and are only ever sent to Apple.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Text("Beta: this integration follows Apple's current Ads Platform API documentation but is new — if Connect fails, the exact Apple error appears below. Reports welcome.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                Text("Requires a free Apple Ads account with an API key (no campaigns or ad spend needed). Apple Ads accounts are not available in every country or region — Orbion works fully without this.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Link(
+                    "Where do I get these? (Apple Ads → Account Settings → API)",
+                    destination: URL(string: "https://searchads.apple.com/")!
+                )
+                .font(.callout)
+            }
+
+            if isConfigured {
+                Section("Status") {
+                    Label("Connected", systemImage: "checkmark.seal.fill")
+                        .foregroundStyle(.green)
+                    Button("Test connection") { Task { await testConnection() } }
+                        .disabled(testInFlight)
+                    Button("Disconnect", role: .destructive) { disconnect() }
+                    StatusRow(status: status)
+                }
+            } else {
+                Section("Connect") {
+                    LabeledContent("Client ID") {
+                        TextField("SEARCHADS.00000000-0000-0000-0000-000000000000", text: $clientId)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(minWidth: 300)
+                    }
+                    LabeledContent("Team ID") {
+                        TextField("SEARCHADS.00000000-0000-0000-0000-000000000000", text: $teamId)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(minWidth: 300)
+                    }
+                    LabeledContent("Key ID") {
+                        TextField("00000000-0000-0000-0000-000000000000", text: $keyId)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(minWidth: 300)
+                    }
+                    LabeledContent("Private key (.pem)") {
+                        Button(pickedFileName ?? "Choose key file…") {
+                            showImporter = true
+                        }
+                    }
+                    Button("Connect") { Task { await connect() } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!canConnect || testInFlight)
+                    StatusRow(status: status)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: [Self.pemType, Self.p8Type, .data]
+        ) { result in
+            handleFilePick(result)
+        }
+    }
+
+    private static let pemType: UTType = UTType(filenameExtension: "pem") ?? .data
+    private static let p8Type: UTType = UTType(filenameExtension: "p8") ?? .data
+
+    private var canConnect: Bool {
+        !clientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !teamId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !keyId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !privateKeyPEM.isEmpty
+    }
+
+    private func handleFilePick(_ result: Result<URL, Error>) {
+        switch result {
+        case .failure(let error):
+            status = .error(error.localizedDescription)
+        case .success(let url):
+            let didStart = url.startAccessingSecurityScopedResource()
+            defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+            do {
+                privateKeyPEM = try String(contentsOf: url, encoding: .utf8)
+                pickedFileName = url.lastPathComponent
+                status = nil
+            } catch {
+                status = .error("Could not read the key file: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func connect() async {
+        testInFlight = true
+        defer { testInFlight = false }
+        let creds = AppleAdsCredentials.Credentials(
+            clientId: clientId.trimmingCharacters(in: .whitespacesAndNewlines),
+            teamId: teamId.trimmingCharacters(in: .whitespacesAndNewlines),
+            keyId: keyId.trimmingCharacters(in: .whitespacesAndNewlines),
+            privateKeyPEM: privateKeyPEM
+        )
+        do {
+            try AppleAdsCredentials.save(creds)
+            let account = try await AppleAdsClient.shared.verifyConnection()
+            isConfigured = true
+            status = .ok("Connected to Apple Ads (ad account: \(account)). Popularity is collected on the next sync.")
+            // Clear the form so the secrets are no longer in @State.
+            clientId = ""
+            teamId = ""
+            keyId = ""
+            privateKeyPEM = ""
+            pickedFileName = nil
+        } catch {
+            // Roll back the partial save so the user isn't stuck with bad creds.
+            AppleAdsCredentials.clear()
+            await AppleAdsClient.shared.invalidateToken()
+            isConfigured = false
+            status = .error(error.localizedDescription)
+        }
+    }
+
+    private func testConnection() async {
+        testInFlight = true
+        defer { testInFlight = false }
+        do {
+            let account = try await AppleAdsClient.shared.verifyConnection()
+            status = .ok("Connection looks good (ad account: \(account)).")
+        } catch {
+            status = .error(error.localizedDescription)
+        }
+    }
+
+    private func disconnect() {
+        AppleAdsCredentials.clear()
+        Task { await AppleAdsClient.shared.invalidateToken() }
+        isConfigured = false
+        status = .ok("Disconnected. Apple Ads popularity will stop updating; existing samples remain until pruned.")
+    }
+}
+
 // MARK: - Data
 
 private struct DataSettingsTab: View {
@@ -374,6 +545,22 @@ private struct DataSettingsTab: View {
                         Text("Keep indefinitely").tag(0)
                     }
 
+                    Picker("Observation history", selection: Binding(
+                        get: { settings.observationRetentionDays },
+                        set: { value in
+                            try? UserSettingsRepository.update(in: context) { $0.observationRetentionDays = value }
+                            applyRetention(settings)
+                        }
+                    )) {
+                        Text("90 days").tag(90)
+                        Text("1 year").tag(365)
+                        Text("2 years").tag(730)
+                        Text("Keep indefinitely").tag(0)
+                    }
+                    Text("Search-response snapshots, observed positions, popularity samples, and chart history older than this are deleted. Bounding this keeps the database from growing indefinitely.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
                     Picker("AI inputs and outputs", selection: Binding(
                         get: { settings.aiGenerationRetentionDays },
                         set: { value in
@@ -443,7 +630,7 @@ private struct DataSettingsTab: View {
     private func applyRetention(_ settings: UserSettings) {
         let summary = DataRetentionManager.prune(in: context, settings: settings)
         cleanupSummary = summary.hasChanges
-            ? "Cleared \(summary.rawPayloadsCleared) raw payload(s), deleted \(summary.reviewsDeleted) review(s), and deleted \(summary.aiLogsDeleted) AI log(s)."
+            ? "Cleared \(summary.rawPayloadsCleared) raw payload(s), deleted \(summary.reviewsDeleted) review(s), \(summary.aiLogsDeleted) AI log(s), and \(summary.observationsDeleted) old observation(s)."
             : "Nothing needed cleanup."
     }
 

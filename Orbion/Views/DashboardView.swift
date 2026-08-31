@@ -27,7 +27,10 @@ struct DashboardView: View {
                     emptyState
                 } else {
                     statsRow
+                    trendCard
+                    winsLedgerCard
                     movementsCard
+                    coachCard
                     syncCard
                 }
             }
@@ -254,6 +257,237 @@ struct DashboardView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    // MARK: - Overall trend
+
+    private var overallTrend: OverallTrend {
+        let keywordReadings: [OverallTrendAnalyzer.Readings] = apps.flatMap { app in
+            app.trackedKeywords
+                .filter { $0.status == .active }
+                .map { kw in kw.rankings.map { (checkedAt: $0.checkedAt, position: $0.position) } }
+        }
+        return OverallTrendAnalyzer.analyze(keywords: keywordReadings)
+    }
+
+    private var trendCard: some View {
+        let trend = overallTrend
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text("Overall trend").font(.headline)
+                trendBadge(trend.verdict)
+                Spacer()
+                if trend.measured > 0 {
+                    Text("\(trend.measured) of \(trend.totalActive) keywords measured")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if trend.verdict == .insufficient {
+                Text("Needs a few days of observations on at least 3 keywords. Keep Orbion open so daily syncs can build the comparison.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: 16) {
+                    trendStat(count: trend.improved, label: "improved", color: .green)
+                    trendStat(count: trend.steady, label: "steady", color: .secondary)
+                    trendStat(count: trend.declined, label: "declined", color: .red)
+                    Spacer()
+                    Text(String(format: "avg %+.1f positions", trend.avgDelta))
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(trend.avgDelta < 0 ? .green : (trend.avgDelta > 0 ? .red : .secondary))
+                }
+                Text("Latest observed positions vs. observations from 5–10 days ago. Keywords without both readings aren't guessed at.")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func trendBadge(_ verdict: OverallTrend.Verdict) -> some View {
+        let (color, icon): (Color, String) = switch verdict {
+        case .improving: (.green, "arrow.up.right")
+        case .steady: (.blue, "arrow.right")
+        case .declining: (.red, "arrow.down.right")
+        case .insufficient: (.gray, "hourglass")
+        }
+        return Label(verdict.displayName, systemImage: icon)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(color, in: Capsule())
+    }
+
+    private func trendStat(count: Int, label: String, color: Color) -> some View {
+        HStack(spacing: 4) {
+            Text("\(count)")
+                .font(.callout.monospacedDigit().weight(.semibold))
+                .foregroundStyle(color)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - Wins ledger
+
+    private var ledgerChanges: [PendingMetadataChange] {
+        apps.flatMap(\.pendingChanges)
+            .filter { !$0.dismissed }
+            .sorted { $0.copiedAt > $1.copiedAt }
+    }
+
+    @ViewBuilder
+    private var winsLedgerCard: some View {
+        let changes = ledgerChanges
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Wins ledger").font(.headline)
+                Spacer()
+                Text("Copy a rewrite → Orbion tracks what it did")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if changes.isEmpty {
+                Text("No tracked rewrites yet. Copy a candidate from the Metadata Rewriter and Orbion will follow it from ship to a 7/14/28-day observed-position verdict.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(changes.prefix(6), id: \.id) { change in
+                    ledgerRow(change)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func ledgerRow(_ change: PendingMetadataChange) -> some View {
+        let outcome = change.outcomeJSON.flatMap { try? JSONDecoder().decode(OutcomeReport.self, from: $0) }
+        return HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(change.field.displayName)
+                        .font(.callout.weight(.medium))
+                    if let appName = change.app?.name {
+                        Text(appName)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Text(change.candidateText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text(ledgerStatusLine(change, outcome: outcome))
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer()
+            if let outcome {
+                ledgerVerdictBadge(outcome)
+            }
+            Button {
+                change.dismissed = true
+                try? context.save()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Remove from the ledger")
+        }
+        .padding(10)
+        .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func ledgerStatusLine(_ change: PendingMetadataChange, outcome: OutcomeReport?) -> String {
+        if let outcome {
+            var line = "Verdict from the \(outcome.windows.last?.days ?? 7)-day window"
+            if let window = outcome.windows.last, let measured = window.keywordsMeasured {
+                line += " (\(measured) of \(window.keywordsTotal) target keywords measured)"
+            }
+            if outcome.verdict == .worked, let kw = outcome.bestKeyword, let delta = outcome.bestDelta {
+                line += ". Best: “\(kw)” \(delta) positions"
+            }
+            return line + "."
+        }
+        if let adoptedAt = change.adoptedAt {
+            let firstVerdict = adoptedAt.addingTimeInterval(7 * 86_400)
+            return "Live since \(adoptedAt.formatted(date: .abbreviated, time: .omitted)). First verdict after \(firstVerdict.formatted(date: .abbreviated, time: .omitted)) — keep syncing daily."
+        }
+        if change.fieldIsAutoDetectable {
+            return "Copied \(change.copiedAt.formatted(.relative(presentation: .named))). Orbion will detect it automatically once the change is live on the App Store."
+        }
+        return "Copied \(change.copiedAt.formatted(.relative(presentation: .named))). When it ships, tap “Mark as shipped” in the Rewriter (Apple doesn't expose \(change.field.displayName.lowercased()) publicly)."
+    }
+
+    private func ledgerVerdictBadge(_ outcome: OutcomeReport) -> some View {
+        let (label, color, icon): (String, Color, String) = switch outcome.verdict {
+        case .worked: ("Worked", .green, "checkmark.seal.fill")
+        case .inconclusive: ("Inconclusive", .gray, "equal.circle")
+        case .regressed: ("Regressed", .red, "exclamationmark.triangle.fill")
+        }
+        return Label(label, systemImage: icon)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(color, in: Capsule())
+            .help("Observed-position movement that coincided with this rewrite. Positions move for many reasons - treat this as evidence, not proof.")
+    }
+
+    // MARK: - Coach
+
+    @ViewBuilder
+    private var coachCard: some View {
+        let latest = apps.flatMap(\.weeklyReports).max { $0.generatedAt < $1.generatedAt }
+        let plan = latest.flatMap { try? JSONDecoder().decode(WeeklyPlanOutput.self, from: $0.reportJSON) }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("This week's plan").font(.headline)
+                if let latest, let appName = latest.app?.name {
+                    Text("\(appName) · \(latest.generatedAt.formatted(.relative(presentation: .named)))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    NotificationCenter.default.post(name: .orbionGeneratePlan, object: nil)
+                } label: {
+                    Label(plan == nil ? "Generate" : "Refresh", systemImage: "wand.and.stars")
+                }
+                .help("Generate a weekly plan for the selected app (⌘⇧W). Open an app's Weekly Plan tab first.")
+            }
+            if let plan {
+                Text(plan.executiveSummary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                ForEach(Array(plan.nextActions.prefix(3).enumerated()), id: \.offset) { index, action in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text("\(index + 1).")
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                        Text(action)
+                            .font(.callout)
+                    }
+                }
+            } else {
+                Text("Each week Orbion turns your observations into a short, concrete plan: what moved, what to test, and which complaint to fix. Open an app's Weekly Plan tab to generate the first one.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private struct MovementRow: Identifiable {

@@ -61,10 +61,12 @@ public final class WeeklyPlanGenerator {
         var finalPlan = plan
         var providerLabel = "orbion-heuristic"
         var modelLabel = "v1"
+        var provider = AIProvider.orbionHeuristic
         if let enriched = await tryFoundationModelsEnrichment(plan: plan, app: app) {
             finalPlan = enriched
             providerLabel = "foundation-models"
             modelLabel = "system-language-model"
+            provider = .foundationModels
         }
 
         let weekStart = DateMath.startOfWeekUTC()
@@ -75,7 +77,7 @@ public final class WeeklyPlanGenerator {
             weekEndDate: weekEnd,
             reportJSON: json,
             reportMarkdown: finalPlan.markdownReport,
-            aiProvider: .foundationModels,
+            aiProvider: provider,
             app: app
         )
         context.insert(report)
