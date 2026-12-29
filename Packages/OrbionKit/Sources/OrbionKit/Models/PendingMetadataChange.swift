@@ -17,8 +17,7 @@ public final class PendingMetadataChange {
     public var candidateText: String
     /// Lowercased keywords this rewrite targets. Outcome is scored against these.
     public var targetKeywords: [String]
-    /// JSON-encoded `[String: Int?]` keyword → rank position at copy time.
-    /// `nil` rank = not found in top-200 (we still score the delta).
+    /// Copy-time storefront and observed ranks. Unobserved keywords are omitted.
     public var baselineRanksJSON: Data
     public var copiedAt: Date
     public var adoptedAt: Date?
@@ -103,13 +102,15 @@ public struct OutcomeReport: Codable, Sendable {
         windows: [Window],
         verdict: Verdict,
         bestKeyword: String?,
-        bestDelta: Int?
+        bestDelta: Int?,
+        storefront: String? = nil
     ) {
         self.computedAt = computedAt
         self.windows = windows
         self.verdict = verdict
         self.bestKeyword = bestKeyword
         self.bestDelta = bestDelta
+        self.storefront = storefront
     }
 
     public enum Verdict: String, Codable, Sendable { case worked, inconclusive, regressed }
@@ -142,6 +143,7 @@ public struct OutcomeReport: Codable, Sendable {
         public let keywordsMeasured: Int?
     }
 
+    public let storefront: String?
     public let computedAt: Date
     public let windows: [Window]
     /// Verdict picked from the latest available window (28 if available, else
@@ -151,4 +153,14 @@ public struct OutcomeReport: Codable, Sendable {
     /// 'foo' +6" line in the wins ledger.
     public let bestKeyword: String?
     public let bestDelta: Int?
+}
+
+extension PendingMetadataChange {
+    /// Old cached verdicts aren't safe to show before the first refresh.
+    public var verifiedOutcome: OutcomeReport? {
+        guard let outcomeJSON,
+              let report = try? JSONDecoder().decode(OutcomeReport.self, from: outcomeJSON),
+              let country = report.storefront, country == app?.country.lowercased() else { return nil }
+        return report
+    }
 }

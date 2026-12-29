@@ -31,7 +31,7 @@ public struct AppleAdsSweepState: Codable, Sendable {
 
     @MainActor
     public func save(in context: ModelContext) {
-        try? UserSettingsRepository.update(in: context) {
+        _ = try? UserSettingsRepository.update(in: context) {
             $0.appleAdsSweepStateJSON = try? JSONEncoder().encode(self)
         }
     }

@@ -107,12 +107,12 @@ public final class NotificationManager {
     public func notifyOutcomeWorked(appName: String, fieldName: String, bestKeyword: String?, bestDelta: Int?, changeID: UUID) async {
         let body: String
         if let kw = bestKeyword, let delta = bestDelta, delta < 0 {
-            body = "\(fieldName) rewrite moved '\(kw)' \(abs(delta)) position\(abs(delta) == 1 ? "" : "s") on \(appName)."
+            body = "‘\(kw)’ rose \(abs(delta)) positions after the \(fieldName) change on \(appName)."
         } else {
-            body = "\(fieldName) rewrite improved observed positions on \(appName)."
+            body = "Average observed positions improved after the \(fieldName) change on \(appName)."
         }
         await notify(
-            title: "Your rewrite worked",
+            title: "Search positions improved",
             body: body,
             identifier: "orbion.outcome.worked.\(changeID.uuidString)"
         )
@@ -122,8 +122,8 @@ public final class NotificationManager {
     /// Suggests the user review/revert.
     public func notifyOutcomeRegressed(appName: String, fieldName: String, changeID: UUID) async {
         await notify(
-            title: "A rewrite is hurting observed positions",
-            body: "The \(fieldName) rewrite on \(appName) regressed observed Apple Search positions on average. Consider reverting.",
+            title: "Search positions declined",
+            body: "Average observed positions declined after the \(fieldName) change on \(appName). Review the comparison before deciding what to change.",
             identifier: "orbion.outcome.regressed.\(changeID.uuidString)"
         )
     }

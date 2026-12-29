@@ -68,7 +68,7 @@ struct DashboardView: View {
                 .font(.system(size: 56))
                 .foregroundStyle(.tint)
             VStack(spacing: 8) {
-                Text("Find what to build. Grow what you shipped. Prove it's working.")
+                Text("Find what to build. Grow what you shipped. Track what changes.")
                     .font(.title2.weight(.semibold))
                     .multilineTextAlignment(.center)
                 Text("On-device ASO for indie devs. Three things, one Mac app.")
@@ -90,7 +90,7 @@ struct DashboardView: View {
                 )
                 featureRow(
                     icon: "checkmark.seal.fill",
-                    title: "Prove - see whether the rewrite worked",
+                    title: "Measure - track positions after a rewrite",
                     body: "Orbion compares time-stamped Apple Search positions after you ship and shows which rewrites coincided with movement."
                 )
             }
@@ -284,7 +284,7 @@ struct DashboardView: View {
                 }
             }
             if trend.verdict == .insufficient {
-                Text("Needs a few days of observations on at least 3 keywords. Keep Orbion open so daily syncs can build the comparison.")
+                Text("Needs a few days of observations on at least 3 keywords. Keep automatic sync on or press ⌘R daily.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
@@ -368,14 +368,14 @@ struct DashboardView: View {
     }
 
     private func ledgerRow(_ change: PendingMetadataChange) -> some View {
-        let outcome = change.outcomeJSON.flatMap { try? JSONDecoder().decode(OutcomeReport.self, from: $0) }
+        let outcome = change.verifiedOutcome
         return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(change.field.displayName)
                         .font(.callout.weight(.medium))
-                    if let appName = change.app?.name {
-                        Text(appName)
+                    if let listing = change.app {
+                        Text("\(listing.name) · \(listing.country.uppercased())")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -414,12 +414,18 @@ struct DashboardView: View {
                 line += " (\(measured) of \(window.keywordsTotal) target keywords measured)"
             }
             if outcome.verdict == .worked, let kw = outcome.bestKeyword, let delta = outcome.bestDelta {
-                line += ". Best: “\(kw)” \(delta) positions"
+                line += ". Best: “\(kw)” up \(abs(delta)) positions"
             }
             return line + "."
         }
         if let adoptedAt = change.adoptedAt {
+            guard OutcomeScorer.hasBaseline(change) else {
+                return "No verified starting observation for this storefront. No verdict available."
+            }
             let firstVerdict = adoptedAt.addingTimeInterval(7 * 86_400)
+            if firstVerdict <= .now {
+                return "No matching observations in the completed comparison windows."
+            }
             return "Live since \(adoptedAt.formatted(date: .abbreviated, time: .omitted)). First verdict after \(firstVerdict.formatted(date: .abbreviated, time: .omitted)) — keep syncing daily."
         }
         if change.fieldIsAutoDetectable {

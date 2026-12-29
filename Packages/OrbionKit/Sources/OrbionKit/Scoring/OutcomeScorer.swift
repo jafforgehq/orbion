@@ -68,11 +68,14 @@ public enum OutcomeScorer {
 
         for change in adopted {
             guard let adoptedAt = change.adoptedAt, let app = change.app else { continue }
+            // Pre-storefront reports may contain phantom wins. Never display
+            // or retain one when it cannot be recomputed from real readings.
+            if change.outcomeJSON != nil, change.verifiedOutcome == nil {
+                change.outcomeJSON = nil
+            }
+            guard let baseline = baseline(for: change, app: app), !baseline.ranks.isEmpty else { continue }
             let daysSince = Date().timeIntervalSince(adoptedAt) / 86_400
-            // Need at least 7 days of post-adoption data before scoring.
             if daysSince < Double(windowDays.first ?? 7) { continue }
-
-            guard let baseline = decodeBaseline(change.baselineRanksJSON) else { continue }
             guard let report = buildReport(
                 baseline: baseline,
                 targetKeywords: change.targetKeywords,
@@ -83,9 +86,13 @@ public enum OutcomeScorer {
                 // the change pending rather than fabricating a verdict.
                 continue
             }
-            if let encoded = try? JSONEncoder().encode(report) {
-                change.outcomeJSON = encoded
-            }
+            // Retention may have pruned observations used for an older
+            // report. Never replace a verified later window with an earlier one.
+            if let saved = change.verifiedOutcome,
+               let previous = saved.windows.last, let latest = report.windows.last,
+               previous.days > latest.days { continue }
+            guard let encoded = try? JSONEncoder().encode(report) else { continue }
+            change.outcomeJSON = encoded
 
             // Fire a notification on the first verdict transition. Rewriting
             // notifiedVerdictRaw makes this idempotent across sync runs.
@@ -94,9 +101,10 @@ public enum OutcomeScorer {
                change.notifiedVerdictRaw != report.verdict.rawValue
             {
                 let fieldName = change.field.displayName.lowercased()
+                let listing = "\(app.name) (\(app.country.uppercased()))"
                 if report.verdict == .worked {
                     await NotificationManager.shared.notifyOutcomeWorked(
-                        appName: app.name,
+                        appName: listing,
                         fieldName: fieldName,
                         bestKeyword: report.bestKeyword,
                         bestDelta: report.bestDelta,
@@ -104,7 +112,7 @@ public enum OutcomeScorer {
                     )
                 } else {
                     await NotificationManager.shared.notifyOutcomeRegressed(
-                        appName: app.name,
+                        appName: listing,
                         fieldName: fieldName,
                         changeID: change.id
                     )
@@ -115,36 +123,82 @@ public enum OutcomeScorer {
         try? context.save()
     }
 
-    /// Capture baseline ranks at the moment the user copies a candidate. Reads
-    /// the most recent `KeywordRanking` for each target keyword on this app.
+    /// A missing key means no search ran. A present key with nil position
+    /// means a completed search did not return the app.
+    private struct BaselinePayload: Codable {
+        let country: String? // absent only in legacy snapshots
+        let ranks: [String: BaselineRank]
+    }
+
+    private struct BaselineRank: Codable, Equatable {
+        let position: Int?
+    }
+
     @MainActor
     public static func captureBaseline(
         targetKeywords: [String],
-        app: TrackedApp
+        app: TrackedApp,
+        at copiedAt: Date = .now
     ) -> Data {
-        var snapshot: [String: Int?] = [:]
-        for keyword in targetKeywords.map({ $0.lowercased() }) {
-            // Most recent ranking across all tracked-keyword rows for this app
-            // matching the keyword string. Untracked target keywords get nil.
-            let latest = app.rankings
-                .filter { $0.keyword.lowercased() == keyword }
-                .sorted { $0.checkedAt > $1.checkedAt }
-                .first
-            snapshot[keyword] = latest?.position
-        }
-        // Encode as `[String: Int?]` round-trip-safely.
-        let payload = BaselinePayload(ranks: snapshot.mapValues { BaselineRank(position: $0) })
+        let payload = snapshot(keywords: targetKeywords, app: app, at: copiedAt)
         return (try? JSONEncoder().encode(payload)) ?? Data()
     }
+
+    private static func snapshot(keywords: [String], app: TrackedApp, at date: Date) -> BaselinePayload {
+        let country = app.country.lowercased()
+        let targets = Set(keywords.map { $0.lowercased() })
+        var latest: [String: KeywordRanking] = [:]
+        for row in app.rankings where row.checkedAt <= date && row.country.lowercased() == country {
+            let key = row.keyword.lowercased()
+            guard targets.contains(key), row.checkedAt > (latest[key]?.checkedAt ?? .distantPast) else { continue }
+            latest[key] = row
+        }
+        return BaselinePayload(country: country, ranks: latest.mapValues { BaselineRank(position: $0.position) })
+    }
+
+    private static func baseline(for change: PendingMetadataChange, app: TrackedApp) -> BaselinePayload? {
+        guard let saved = try? JSONDecoder().decode(BaselinePayload.self, from: change.baselineRanksJSON) else {
+            return nil
+        }
+        if let country = saved.country {
+            return country == app.country.lowercased() ? saved : nil
+        }
+        // Legacy nil meant either "never searched" or "not found", and even
+        // numeric ranks could come from another market. Require corroboration
+        // at copy time. Never use a later search to fill in a missing baseline.
+        let local = snapshot(keywords: change.targetKeywords, app: app, at: change.copiedAt)
+        let confirmed = local.ranks.filter { saved.ranks[$0.key] == $0.value }
+        let upgraded = BaselinePayload(country: local.country, ranks: confirmed)
+        if let encoded = try? JSONEncoder().encode(upgraded) {
+            change.baselineRanksJSON = encoded
+        }
+        return upgraded
+    }
+
+    public static func hasBaseline(_ change: PendingMetadataChange) -> Bool {
+        guard let saved = try? JSONDecoder().decode(BaselinePayload.self, from: change.baselineRanksJSON),
+              let country = saved.country, country == change.app?.country.lowercased() else { return false }
+        return !saved.ranks.isEmpty
+    }
+
+    private typealias Readings = [(checkedAt: Date, position: Int?)]
 
     /// Returns nil when no elapsed window had usable observations - the
     /// caller must leave the change pending rather than record a verdict.
     private static func buildReport(
-        baseline: [String: Int?],
+        baseline: BaselinePayload,
         targetKeywords: [String],
         adoptedAt: Date,
         app: TrackedApp
     ) -> OutcomeReport? {
+        let keywords = Set(targetKeywords.map { $0.lowercased() }).sorted()
+        var readings: [String: Readings] = [:]
+        for row in app.rankings where row.country.lowercased() == baseline.country {
+            let key = row.keyword.lowercased()
+            if baseline.ranks[key] != nil {
+                readings[key, default: []].append((row.checkedAt, row.position))
+            }
+        }
         var windows: [OutcomeReport.Window] = []
         var bestKeyword: String?
         var bestDelta: Int?
@@ -155,9 +209,9 @@ public enum OutcomeScorer {
             if windowEnd > Date() { break }
             guard let window = scoreWindow(
                 baseline: baseline,
-                targetKeywords: targetKeywords,
+                targetKeywords: keywords,
                 windowEnd: windowEnd,
-                app: app
+                readings: readings
             ) else { continue }
             windows.append(window.report(days: days))
             // Track best keyword/delta in this window - overwrites with each
@@ -176,7 +230,8 @@ public enum OutcomeScorer {
             windows: windows,
             verdict: verdict,
             bestKeyword: bestKeyword,
-            bestDelta: bestDelta
+            bestDelta: bestDelta,
+            storefront: baseline.country
         )
     }
 
@@ -201,27 +256,18 @@ public enum OutcomeScorer {
     /// Returns nil when no target keyword has an observation inside the
     /// window's tolerance band - a window measured by nothing scores nothing.
     private static func scoreWindow(
-        baseline: [String: Int?],
+        baseline: BaselinePayload,
         targetKeywords: [String],
         windowEnd: Date,
-        app: TrackedApp
+        readings: [String: Readings]
     ) -> WindowScore? {
-        let keywords = targetKeywords.map { $0.lowercased() }
         var deltas: [(String, Int)] = []
-        for keyword in keywords {
-            let readings = app.rankings
-                .filter { $0.keyword.lowercased() == keyword }
-                .map { (checkedAt: $0.checkedAt, position: $0.position) }
-            // Only a reading actually taken near the window's end measures the
-            // window. A missing reading means the window wasn't observed for
-            // this keyword - skip it. A reading with position == nil is a real
-            // observation ("searched, not in the top 200") and scores as 201.
-            guard let reading = selectReading(from: readings, windowEnd: windowEnd) else {
-                continue
-            }
-            // Treat "not in top 200" as 201 for delta math - slight optimism
-            // bias but consistent with how the keywords table renders rank.
-            let baselinePos = baseline[keyword].flatMap { $0 } ?? 201
+        for keyword in targetKeywords {
+            guard let initial = baseline.ranks[keyword],
+                  let samples = readings[keyword],
+                  let reading = selectReading(from: samples, windowEnd: windowEnd) else { continue }
+            // Only completed searches can use the outside-top-200 convention.
+            let baselinePos = initial.position ?? 201
             let endPos = reading.position ?? 201
             deltas.append((keyword, endPos - baselinePos))
         }
@@ -233,24 +279,10 @@ public enum OutcomeScorer {
         return WindowScore(
             avgDelta: avg,
             improved: improved,
-            total: keywords.count,
+            total: targetKeywords.count,
             measured: deltas.count,
             bestKeyword: best?.0,
             bestDelta: best?.1
         )
-    }
-
-    // MARK: - Codable bridges for the baseline JSON blob
-
-    private struct BaselinePayload: Codable {
-        let ranks: [String: BaselineRank]
-    }
-    private struct BaselineRank: Codable {
-        let position: Int?
-    }
-
-    private static func decodeBaseline(_ data: Data) -> [String: Int?]? {
-        guard let payload = try? JSONDecoder().decode(BaselinePayload.self, from: data) else { return nil }
-        return payload.ranks.mapValues { $0.position }
     }
 }

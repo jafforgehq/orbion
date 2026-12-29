@@ -10,24 +10,28 @@ import OrbionKit
 @main
 struct OrbionApp: App {
     let container: ModelContainer?
+    private let automaticRefresh: AutomaticRefresh?
+    static var isTesting: Bool {
+        ProcessInfo.processInfo.arguments.contains("-ui-testing") ||
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
     /// Set when launch had to park an unopenable store (or failed entirely).
     let storeFailureMessage: String?
 
     init() {
         let schema = Schema(OrbionSchema.allModels)
-        let isUITesting = ProcessInfo.processInfo.arguments.contains("-ui-testing")
         // Resolves to the App Group container so `orbion-mcp` can open the same
         // database, falling back to the original in-container store when the
         // group isn't reachable. See OrbionStore for the migration.
         let (config, location) = OrbionStore.makeConfiguration(
-            schema: schema, inMemory: isUITesting)
+            schema: schema, inMemory: Self.isTesting)
         do {
             container = try ModelContainer(for: schema, configurations: [config])
             OrbionStore.activeLocation = location
             storeFailureMessage = nil
         } catch {
             // A store the current schema can't open must not be a fatalError:
-            // for a paying user that converts one bad migration into an app
+            // that would turn one bad migration into an app
             // that never launches again. Park the store (rename, never
             // delete), start fresh, and say exactly what happened and where
             // the old data lives.
@@ -47,6 +51,15 @@ struct OrbionApp: App {
                 container = nil
                 storeFailureMessage = "Orbion could not open or create its database: \(error.localizedDescription)"
             }
+        }
+        if let container, !Self.isTesting {
+            let scheduler = AutomaticRefresh(context: container.mainContext) { context in
+                await SyncCoordinator.shared.runDailyRefresh(context: context)
+            }
+            automaticRefresh = scheduler
+            scheduler.start()
+        } else {
+            automaticRefresh = nil
         }
     }
 

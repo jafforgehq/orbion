@@ -5,8 +5,8 @@
 //  Deterministic fallbacks for every generator that previously hard-failed
 //  below macOS 26. The architecture copies WeeklyPlanGenerator: the heuristic
 //  result is the floor and always works; Foundation Models, when available,
-//  replaces it with something better. No feature is allowed to throw
-//  "Requires macOS 26." at a paying user.
+//  replaces it with something better. These tools also work
+//  on Macs without Apple Intelligence.
 //
 //  Every output is labeled as heuristic where the user can see it - these are
 //  honest, data-derived drafts, not AI analysis pretending to be smart.

@@ -63,6 +63,17 @@ final class OrbionUITests: XCTestCase {
         app.buttons["onboarding.openApp"].click()
 
         XCTAssertTrue(app.staticTexts["Dashboard"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Subscribe"].exists)
+    }
+
+    @MainActor
+    func testExpiredLegacyTrialCanOpenResearch() throws {
+        let app = launchAppWithChartFixture()
+        XCTAssertTrue(app.staticTexts["Chart Test App 1"].waitForExistence(timeout: 3))
+        app.staticTexts["Research"].firstMatch.click()
+        XCTAssertTrue(app.buttons["Analyze"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Subscribe"].exists)
+        XCTAssertFalse(app.buttons["Restore Purchases"].exists)
     }
 
     @MainActor

@@ -105,7 +105,7 @@ private struct GeneralSettingsTab: View {
                     Picker("Primary country", selection: Binding(
                         get: { settings.primaryCountry },
                         set: { newValue in
-                            try? UserSettingsRepository.update(in: context) { $0.primaryCountry = newValue }
+                            _ = try? UserSettingsRepository.update(in: context) { $0.primaryCountry = newValue }
                         }
                     )) {
                         ForEach(Countries.supported) { c in
@@ -117,7 +117,7 @@ private struct GeneralSettingsTab: View {
                     Toggle("Enable notifications", isOn: Binding(
                         get: { settings.notificationsEnabled },
                         set: { newValue in
-                            try? UserSettingsRepository.update(in: context) { $0.notificationsEnabled = newValue }
+                            _ = try? UserSettingsRepository.update(in: context) { $0.notificationsEnabled = newValue }
                         }
                     ))
                 }
@@ -185,7 +185,7 @@ private struct ASCSettingsTab: View {
     var body: some View {
         Form {
             Section("App Store Connect API") {
-                Text("Connecting your ASC API key lets Orbion read subtitle and keywords-field metadata. The PROVE loop will then auto-confirm subtitle and keywords rewrites without the manual \"Mark as shipped\" tap. Credentials live in your macOS Keychain and never leave this Mac.")
+                Text("Connecting your ASC API key lets Orbion read subtitle and keywords-field metadata. Orbion can then detect published changes to those fields without the manual \"Mark as shipped\" tap. Credentials live in your macOS Keychain and never leave this Mac.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Link(
@@ -480,6 +480,7 @@ private struct AppleAdsSettingsTab: View {
 private struct DataSettingsTab: View {
     @Environment(\.modelContext) private var context
     @Query private var settingsArr: [UserSettings]
+    @AppStorage(AutomaticRefresh.preferenceKey) private var automaticRefresh = true
     @State private var confirmDelete = false
     @State private var cleanupSummary: String?
 
@@ -499,7 +500,8 @@ private struct DataSettingsTab: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
-                Text("Orbion refreshes while it is open. It does not collect data in the background when the app is closed.")
+                Toggle("Sync tracked apps automatically", isOn: $automaticRefresh)
+                Text("Orbion refreshes daily while running and catches up after sleep. On launch it checks for data over two hours old. Press ⌘R to sync manually.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button("Sync Now") {
@@ -512,7 +514,7 @@ private struct DataSettingsTab: View {
                     Toggle("Keep raw Apple response payloads", isOn: Binding(
                         get: { settings.retainRawSourcePayloads },
                         set: { value in
-                            try? UserSettingsRepository.update(in: context) { $0.retainRawSourcePayloads = value }
+                            _ = try? UserSettingsRepository.update(in: context) { $0.retainRawSourcePayloads = value }
                             applyRetention(settings)
                         }
                     ))
@@ -523,7 +525,7 @@ private struct DataSettingsTab: View {
                     Picker("Raw payloads", selection: Binding(
                         get: { settings.rawPayloadRetentionDays },
                         set: { value in
-                            try? UserSettingsRepository.update(in: context) { $0.rawPayloadRetentionDays = value }
+                            _ = try? UserSettingsRepository.update(in: context) { $0.rawPayloadRetentionDays = value }
                             applyRetention(settings)
                         }
                     )) {
@@ -536,7 +538,7 @@ private struct DataSettingsTab: View {
                     Picker("Reviews", selection: Binding(
                         get: { settings.reviewRetentionDays },
                         set: { value in
-                            try? UserSettingsRepository.update(in: context) { $0.reviewRetentionDays = value }
+                            _ = try? UserSettingsRepository.update(in: context) { $0.reviewRetentionDays = value }
                             applyRetention(settings)
                         }
                     )) {
@@ -548,7 +550,7 @@ private struct DataSettingsTab: View {
                     Picker("Observation history", selection: Binding(
                         get: { settings.observationRetentionDays },
                         set: { value in
-                            try? UserSettingsRepository.update(in: context) { $0.observationRetentionDays = value }
+                            _ = try? UserSettingsRepository.update(in: context) { $0.observationRetentionDays = value }
                             applyRetention(settings)
                         }
                     )) {
@@ -564,7 +566,7 @@ private struct DataSettingsTab: View {
                     Picker("AI inputs and outputs", selection: Binding(
                         get: { settings.aiGenerationRetentionDays },
                         set: { value in
-                            try? UserSettingsRepository.update(in: context) { $0.aiGenerationRetentionDays = value }
+                            _ = try? UserSettingsRepository.update(in: context) { $0.aiGenerationRetentionDays = value }
                             applyRetention(settings)
                         }
                     )) {
@@ -590,6 +592,7 @@ private struct DataSettingsTab: View {
                 Button("Delete all data…", role: .destructive) {
                     confirmDelete = true
                 }
+                .disabled(SyncCoordinator.shared.progress.isRunning)
                 .alert("Delete all Orbion data?", isPresented: $confirmDelete) {
                     Button("Delete", role: .destructive) { deleteAll() }
                     Button("Cancel", role: .cancel) { }
@@ -602,6 +605,7 @@ private struct DataSettingsTab: View {
     }
 
     private func deleteAll() {
+        guard !SyncCoordinator.shared.progress.isRunning else { return }
         // Per-row deletion. SwiftData's `context.delete(model:)` batch API
         // hits "mandatory OTO nullify inverse" constraint-trigger errors when
         // multiple cascade rules converge on the same child row. Fetching

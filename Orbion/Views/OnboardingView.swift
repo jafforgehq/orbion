@@ -50,12 +50,12 @@ struct OnboardingView: View {
             Text("Welcome to Orbion")
                 .font(.largeTitle.weight(.semibold))
                 .accessibilityIdentifier("onboarding.welcome")
-            Text("Find what to build. Grow what you shipped. Prove it's working.")
+            Text("Free App Store optimization for Mac.")
                 .multilineTextAlignment(.center)
                 .font(.title3)
                 .foregroundStyle(.primary)
                 .frame(maxWidth: 460)
-            Text("On-device ASO for indie devs - research markets before you build, rewrite metadata after you ship, and watch how observed Apple Search positions move.")
+            Text("Research keywords, rewrite your listing, and track search positions. All features are included without a subscription or an Orbion account.")
                 .multilineTextAlignment(.center)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -110,7 +110,7 @@ struct OnboardingView: View {
                 .foregroundStyle(.green)
             Text("You're set up.")
                 .font(.title2.weight(.semibold))
-            Text("Orbion refreshes while it is open. Hit ⌘R any time to collect fresh observations.")
+            Text("Orbion refreshes tracked apps daily while running. Press ⌘R to sync now or change automatic sync in Settings.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
         }
@@ -132,7 +132,7 @@ struct OnboardingView: View {
                     .accessibilityIdentifier("onboarding.getStarted")
             case 1:
                 Button("Continue") {
-                    try? UserSettingsRepository.update(in: context) { $0.primaryCountry = selectedCountry }
+                    _ = try? UserSettingsRepository.update(in: context) { $0.primaryCountry = selectedCountry }
                     step = 2
                 }
                 .keyboardShortcut(.defaultAction)
@@ -143,7 +143,7 @@ struct OnboardingView: View {
                     .accessibilityIdentifier("onboarding.skipApp")
             default:
                 Button("Open Orbion") {
-                    try? UserSettingsRepository.update(in: context) { $0.onboardingCompleted = true }
+                    _ = try? UserSettingsRepository.update(in: context) { $0.onboardingCompleted = true }
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)

@@ -13,9 +13,13 @@ struct KeywordsTab: View {
     let app: TrackedApp
 
     @State private var newKeyword: String = ""
-    // Default to a valid country code so the Picker has a matching tag on
-    // first render. onAppear updates this to app.country once we have it.
-    @State private var newKeywordCountry: String = "us"
+    @State private var newKeywordCountry: String
+
+    init(app: TrackedApp) {
+        self.app = app
+        _newKeywordCountry = State(initialValue: app.country)
+    }
+
     @State private var checkingKeywordId: UUID?
     @State private var errorMessage: String?
 
@@ -56,9 +60,7 @@ struct KeywordsTab: View {
                 }
             }
         }
-        .onAppear {
-            if newKeywordCountry.isEmpty { newKeywordCountry = app.country }
-        }
+        .onChange(of: app.id) { _, _ in newKeywordCountry = app.country }
         .task(id: gapInputsKey) {
             // Recompute gaps only when underlying data shape changes - same
             // pattern the old GapAnalysisTab used.
@@ -232,7 +234,7 @@ struct KeywordsTab: View {
     }
 
     private func reviewSuggestionChip(_ sugg: ReviewKeywordCandidate) -> some View {
-        let alreadyTracked = app.trackedKeywords.contains { $0.keyword == sugg.keyword && $0.status != .deleted }
+        let alreadyTracked = app.trackedKeywords.contains { $0.keyword == sugg.keyword && $0.country == app.country && $0.status != .deleted }
         return HStack(spacing: 6) {
             Text(sugg.keyword).lineLimit(1)
             Text("\(sugg.mentionCount)×")
@@ -401,6 +403,7 @@ struct KeywordsTab: View {
             } label: {
                 Image(systemName: "trash")
             }
+            .disabled(SyncCoordinator.shared.progress.isRunning || checkingKeywordId == kw.id)
             .help("Delete keyword")
             .buttonStyle(.borderless)
         }

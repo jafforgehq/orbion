@@ -46,7 +46,7 @@ public enum ReviewKeywordExtractor {
         if reviews.count < minimumReviews {
             throw ExtractError.notEnoughReviews(have: reviews.count, need: minimumReviews)
         }
-        let already = Set(app.trackedKeywords.filter { $0.status != .deleted }.map { $0.keyword.lowercased() })
+        let already = Set(app.trackedKeywords.filter { $0.status != .deleted && $0.country == app.country }.map { $0.keyword.lowercased() })
 
         if #available(macOS 26, *) {
             #if canImport(FoundationModels)
