@@ -26,9 +26,7 @@ public final class UserSettings {
     /// JSON-encoded `AppleAdsSweepState` - when the Apple Ads popularity sweep
     /// last attempted each storefront.
     public var appleAdsSweepStateJSON: Data?
-    /// When the 7-day free trial started (first launch). Nil on stores created
-    /// before monetization shipped - those get stamped on next launch, so
-    /// existing users start a fresh trial rather than being locked out.
+    /// Inert legacy column kept so existing SwiftData stores open without migration.
     public var trialStartedAt: Date?
     public var onboardingCompleted: Bool
     /// Whether the `orbion-mcp` helper may read tracked apps out of the shared

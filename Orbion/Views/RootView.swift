@@ -25,8 +25,7 @@ struct RootView: View {
     @State private var showAddApp = false
     @State private var addAppPrefill: String?
     @State private var pendingDeletion: TrackedApp?
-    @State private var showPaywallSheet = false
-    private let subscription = SubscriptionManager.shared
+    @State private var exportError: String?
 
     private var settings: UserSettings? { settingsArr.first }
 
@@ -35,10 +34,6 @@ struct RootView: View {
             if let settings {
                 if !settings.onboardingCompleted {
                     OnboardingView()
-                } else if !subscription.entitlement.hasAccess {
-                    // Trial lapsed, no subscription: the paywall is the app.
-                    // Fail-open states (.unknown) never land here.
-                    PaywallView()
                 } else {
                     mainSplitView
                 }
@@ -47,33 +42,19 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .sheet(isPresented: $showPaywallSheet) {
-            PaywallView(onDismiss: { showPaywallSheet = false })
-                .frame(minWidth: 560, minHeight: 620)
-        }
         .task {
             // Ensure settings row exists.
-            let currentSettings = UserSettingsRepository.current(in: context)
-            // Stamp the trial start on first launch (or first launch after
-            // updating to a build with monetization) and hand it to StoreKit.
-            if currentSettings.trialStartedAt == nil {
-                try? UserSettingsRepository.update(in: context) { $0.trialStartedAt = .now }
-            }
-            subscription.configure(trialStartedAt: currentSettings.trialStartedAt ?? .now)
+            _ = UserSettingsRepository.current(in: context)
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-ui-test-seed-charts") {
-                currentSettings.onboardingCompleted = true
+            if ProcessInfo.processInfo.arguments.contains("-ui-testing"),
+               ProcessInfo.processInfo.arguments.contains("-ui-test-seed-charts") {
                 try? UITestSeed.populateCharts(in: context)
             }
             #endif
             // Ask for notification permission once.
-            if !ProcessInfo.processInfo.arguments.contains("-ui-testing") {
+            if !OrbionApp.isTesting {
                 await NotificationManager.shared.requestAuthorizationIfNeeded()
             }
-            // Auto-sync on launch when there's at least one app and the last
-            // sync is older than 2 hours. Keeps re-opens cheap, fresh data
-            // available without a manual click.
-            await autoSyncIfStale()
         }
         .sheet(isPresented: $showAddApp) {
             AddAppView(prefilledInput: addAppPrefill) { newApp in
@@ -108,6 +89,13 @@ struct RootView: View {
             }
         }
         #endif
+        .alert("Couldn’t export keywords", isPresented: Binding(
+            get: { exportError != nil }, set: { if !$0 { exportError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(exportError ?? "")
+        }
         .alert(
             pendingDeletion.map { "Remove \($0.name) from Orbion?" } ?? "",
             isPresented: Binding(
@@ -116,23 +104,15 @@ struct RootView: View {
             )
         ) {
             Button("Remove", role: .destructive) {
-                if let app = pendingDeletion { delete(app) }
+                if let app = pendingDeletion, !SyncCoordinator.shared.progress.isRunning { delete(app) }
                 pendingDeletion = nil
             }
+            .disabled(SyncCoordinator.shared.progress.isRunning)
             Button("Cancel", role: .cancel) { pendingDeletion = nil }
         } message: {
             if let app = pendingDeletion {
                 Text(deletionSummary(for: app))
             }
-        }
-    }
-
-    private func autoSyncIfStale() async {
-        guard !apps.isEmpty else { return }
-        let last = settings?.lastSyncedAt
-        let twoHoursAgo = Date().addingTimeInterval(-2 * 3600)
-        if last == nil || last! < twoHoursAgo {
-            await SyncCoordinator.shared.runDailyRefresh(context: context)
         }
     }
 
@@ -145,7 +125,11 @@ struct RootView: View {
             panel.allowedContentTypes = [csvType]
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? csv.write(to: url, atomically: true, encoding: .utf8)
+        do {
+            try csv.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            exportError = error.localizedDescription
+        }
     }
 
     private func delete(_ app: TrackedApp) {
@@ -190,8 +174,7 @@ struct RootView: View {
                 onRequestDelete: { app in pendingDeletion = app },
                 onRetrySync: {
                     Task { await SyncCoordinator.shared.runDailyRefresh(context: context) }
-                },
-                onShowPaywall: { showPaywallSheet = true }
+                }
             )
         } detail: {
             DetailContainer(selection: selection, apps: apps)
@@ -205,17 +188,12 @@ private struct Sidebar: View {
     let onAddApp: () -> Void
     let onRequestDelete: (TrackedApp) -> Void
     let onRetrySync: () -> Void
-    let onShowPaywall: () -> Void
 
     private var progress: SyncProgress { SyncCoordinator.shared.progress }
-    private let subscription = SubscriptionManager.shared
 
     var body: some View {
         VStack(spacing: 0) {
             list
-            if case .trial(let daysLeft) = subscription.entitlement {
-                trialFooter(daysLeft: daysLeft)
-            }
             if progress.isRunning {
                 syncFooter
             } else if let error = progress.lastError {
@@ -231,25 +209,6 @@ private struct Sidebar: View {
                 .help("Add a new App Store app to track (⌘⇧N)")
             }
         }
-    }
-
-    private func trialFooter(daysLeft: Int) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "clock")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("Free trial — \(daysLeft) day\(daysLeft == 1 ? "" : "s") left")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button("Subscribe") { onShowPaywall() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.tertiary)
     }
 
     @ViewBuilder

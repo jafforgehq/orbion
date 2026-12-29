@@ -11,6 +11,7 @@ import SwiftData
 import OSLog
 
 public enum SyncStep: String, Sendable, CaseIterable {
+    case storage = "Saving observations"
     case rankTracking = "Checking observed positions"
     case metadata = "Snapshotting metadata"
     case reviews = "Fetching reviews"
@@ -132,7 +133,7 @@ public final class SyncCoordinator {
             context.insert(keyword)
         }
 
-        try? context.save()
+        try context.save()
         return app
     }
 
@@ -183,7 +184,7 @@ public final class SyncCoordinator {
         context.insert(ranking)
 
         await CompetitorDiscovery.updateOverlaps(forKeyword: keyword, results: results, in: context)
-        try? context.save()
+        try context.save()
         return ranking
     }
 
@@ -202,10 +203,6 @@ public final class SyncCoordinator {
         progress.issues = []
         progress.processedCount = 0
         let startedAt = Date()
-        try? UserSettingsRepository.update(in: context) {
-            $0.lastSyncAttemptAt = startedAt
-            $0.lastSyncIssueSummary = nil
-        }
         defer {
             progress.isRunning = false
             progress.currentStep = nil
@@ -213,6 +210,11 @@ public final class SyncCoordinator {
         }
 
         do {
+            progress.currentStep = .storage
+            try UserSettingsRepository.update(in: context) {
+                $0.lastSyncAttemptAt = startedAt
+                $0.lastSyncIssueSummary = nil
+            }
             try await rankTrackingSweep(context: context)
             try await metadataSnapshotSweep(context: context)
             // After every metadata snapshot, check whether any pending rewrite
@@ -220,8 +222,9 @@ public final class SyncCoordinator {
             await AdoptionDetector.detectAdoptions(in: context)
             try await reviewSweep(context: context)
             await appleChartSweep(context: context)
-            await serpCompetitionSweep(context: context)
-            await appleAdsPopularitySweep(context: context)
+            progress.currentStep = .rankTracking
+            try await serpCompetitionSweep(context: context)
+            try await appleAdsPopularitySweep(context: context)
             // Score outcomes last - after we have the freshest ranks, the
             // 7/14/28-day windows reflect post-adoption movement accurately.
             await OutcomeScorer.score(in: context)
@@ -232,13 +235,20 @@ public final class SyncCoordinator {
 
         let settings = UserSettingsRepository.current(in: context)
         _ = DataRetentionManager.prune(in: context, settings: settings)
-        let summary = progress.issueSummary
-        try? UserSettingsRepository.update(in: context) {
-            $0.lastSyncAttemptAt = .now
-            $0.lastSyncIssueSummary = summary
-            if summary == nil { $0.lastSyncedAt = .now }
+        let completedAt = Date.now
+        let previousSuccess = settings.lastSyncedAt
+        settings.lastSyncAttemptAt = completedAt
+        settings.lastSyncIssueSummary = progress.issueSummary
+        if !progress.hasIssues { settings.lastSyncedAt = completedAt }
+        do {
+            try context.save()
+        } catch {
+            // A failed commit must not delay the next attempt by a whole day.
+            settings.lastSyncedAt = previousSuccess
+            recordIssue(step: .storage, subject: "Local database", error: error)
+            settings.lastSyncIssueSummary = progress.issueSummary
         }
-        progress.lastError = summary ?? progress.lastError
+        progress.lastError = progress.issueSummary
     }
 
     private func recordIssue(step: SyncStep, subject: String, error: Error) {
@@ -255,7 +265,7 @@ public final class SyncCoordinator {
         let descriptor = FetchDescriptor<TrackedKeyword>(
             predicate: #Predicate { $0.statusRaw == "active" }
         )
-        let keywords = (try? context.fetch(descriptor)) ?? []
+        let keywords = try context.fetch(descriptor)
 
         // Group by (keyword, country) so multiple apps tracking the same keyword share one search.
         let grouped = Dictionary(grouping: keywords) { "\($0.keyword)|\($0.country)" }
@@ -321,7 +331,7 @@ public final class SyncCoordinator {
                     }
                     await CompetitorDiscovery.updateOverlaps(forKeyword: keyword, results: results, in: context)
                 }
-                try? context.save()
+                try context.save()
             } catch {
                 recordIssue(step: .rankTracking, subject: "\(first.keyword) (\(first.country.uppercased()))", error: error)
             }
@@ -339,7 +349,7 @@ public final class SyncCoordinator {
         progress.processedCount = 0
 
         let appsDescriptor = FetchDescriptor<TrackedApp>()
-        let apps = (try? context.fetch(appsDescriptor)) ?? []
+        let apps = try context.fetch(appsDescriptor)
 
         // For each app, take only the top-N competitors by score for metadata
         // snapshotting. Bounds total iTunes calls per sweep regardless of how
@@ -385,7 +395,7 @@ public final class SyncCoordinator {
         )
         fetch.sortBy = [SortDescriptor(\.fetchedAt, order: .reverse)]
         fetch.fetchLimit = 1
-        let last = try? context.fetch(fetch).first
+        let last = try context.fetch(fetch).first
         if let last, last.contentHash == hash, last.fetchedAt > Date().addingTimeInterval(-20 * 3600) {
             return
         }
@@ -434,7 +444,7 @@ public final class SyncCoordinator {
         app.averageRating = result.averageUserRating.map { Decimal($0) }
         app.ratingCount = result.userRatingCount
         app.updatedAt = .now
-        try? context.save()
+        try context.save()
     }
 
     private func snapshotMetadata(forCompetitor comp: Competitor, in context: ModelContext) async throws {
@@ -448,7 +458,7 @@ public final class SyncCoordinator {
         )
         fetch.sortBy = [SortDescriptor(\.fetchedAt, order: .reverse)]
         fetch.fetchLimit = 1
-        let last = try? context.fetch(fetch).first
+        let last = try context.fetch(fetch).first
         if let last, last.contentHash == hash, last.fetchedAt > Date().addingTimeInterval(-20 * 3600) {
             return
         }
@@ -497,16 +507,16 @@ public final class SyncCoordinator {
         comp.iconUrl = normalized.iconUrl
         comp.ratingCount = result.userRatingCount
         comp.updatedAt = .now
-        try? context.save()
+        try context.save()
     }
 
     /// Computes a transparent SERP competition signal from an observed Apple
     /// Search response. It is not search volume, market demand, or revenue.
-    private func serpCompetitionSweep(context: ModelContext) async {
+    private func serpCompetitionSweep(context: ModelContext) async throws {
         let cutoff = Date().addingTimeInterval(-24 * 3600)
-        let active = (try? context.fetch(FetchDescriptor<TrackedKeyword>(
+        let active = try context.fetch(FetchDescriptor<TrackedKeyword>(
             predicate: #Predicate { $0.statusRaw == "active" }
-        ))) ?? []
+        ))
 
         for keyword in active {
             // Skip if we already scored within the last 24h.
@@ -524,7 +534,7 @@ public final class SyncCoordinator {
             )
             fetch.sortBy = [SortDescriptor(\.fetchedAt, order: .reverse)]
             fetch.fetchLimit = 1
-            guard let snapshot = try? context.fetch(fetch).first, !snapshot.results.isEmpty else { continue }
+            guard let snapshot = try context.fetch(fetch).first, !snapshot.results.isEmpty else { continue }
 
             let breakdown = SERPCompetitionScorer.score(keyword: keyword.keyword, results: snapshot.results)
             let row = KeywordPopularity(
@@ -537,7 +547,7 @@ public final class SyncCoordinator {
             )
             context.insert(row)
         }
-        try? context.save()
+        try context.save()
     }
 
     /// Looks tracked keywords up in Apple's monthly search-term popularity
@@ -545,13 +555,13 @@ public final class SyncCoordinator {
     /// silently skipped when no credentials are connected (Apple Ads accounts
     /// are not available in every country). Keywords Apple doesn't cover get
     /// no sample - absence means "below Apple's coverage", not zero.
-    private func appleAdsPopularitySweep(context: ModelContext) async {
+    private func appleAdsPopularitySweep(context: ModelContext) async throws {
         guard AppleAdsCredentials.isConfigured else { return }
         progress.currentStep = .appleAdsPopularity
 
-        let active = (try? context.fetch(FetchDescriptor<TrackedKeyword>(
+        let active = try context.fetch(FetchDescriptor<TrackedKeyword>(
             predicate: #Predicate { $0.statusRaw == "active" }
-        ))) ?? []
+        ))
         guard !active.isEmpty else { return }
 
         let byCountry = Dictionary(grouping: active, by: \.country)
@@ -596,7 +606,7 @@ public final class SyncCoordinator {
                         trackedKeyword: keyword
                     ))
                 }
-                try? context.save()
+                try context.save()
             } catch is CancellationError {
                 return
             } catch {
@@ -609,7 +619,7 @@ public final class SyncCoordinator {
         progress.currentStep = .reviews
         progress.processedCount = 0
 
-        let apps = ((try? context.fetch(FetchDescriptor<TrackedApp>())) ?? [])
+        let apps = try context.fetch(FetchDescriptor<TrackedApp>())
             .filter { $0.ownershipStatus.permitsReviewCollection }
         progress.totalCount = apps.count
 
@@ -661,7 +671,7 @@ public final class SyncCoordinator {
             predicate: #Predicate { $0.app?.id == appId && $0.externalAppStoreId == appStoreIdValue && $0.country == country }
         )
         existingFetch.fetchLimit = 5000
-        let existing = (try? context.fetch(existingFetch)) ?? []
+        let existing = try context.fetch(existingFetch)
         let existingIds = Set(existing.map(\.sourceReviewId))
 
         var newOneStars = 0
@@ -681,7 +691,7 @@ public final class SyncCoordinator {
             ))
             if review.rating == 1 { newOneStars += 1 }
         }
-        try? context.save()
+        try context.save()
 
         if newOneStars > 0,
            UserSettingsRepository.current(in: context).notificationsEnabled {

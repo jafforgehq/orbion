@@ -10,7 +10,11 @@ enum UITestSeed {
 
         // Keep the deterministic fixture from being immediately replaced by
         // the launch-time live sync when the tracked test app is inserted.
-        UserSettingsRepository.current(in: context).lastSyncedAt = .now
+        let settings = UserSettingsRepository.current(in: context)
+        settings.onboardingCompleted = true
+        settings.lastSyncedAt = .now
+        // Simulate an existing installation whose old trial expired.
+        settings.trialStartedAt = .distantPast
 
         context.insert(TrackedApp(
             appStoreId: "10001",

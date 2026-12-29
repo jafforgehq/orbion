@@ -44,7 +44,7 @@ public enum KeywordGapAnalyzer {
     private static let minMentionCount = 3
 
     public static func analyze(app: TrackedApp) -> [KeywordGapCandidate] {
-        let allActive = app.competitors.filter { $0.status == .active }
+        let allActive = app.competitors.filter { $0.status == .active && $0.country == app.country }
         guard !allActive.isEmpty else { return [] }
         // Limit to top-N by score so a flood of low-signal SERP competitors
         // doesn't dominate the analysis.
@@ -54,7 +54,7 @@ public enum KeywordGapAnalyzer {
 
         let trackedKeywords = Set(
             app.trackedKeywords
-                .filter { $0.status != .deleted }
+                .filter { $0.status != .deleted && $0.country == app.country }
                 .map { $0.keyword.lowercased() }
         )
         let appNameTokens = Set(tokens(from: app.name))

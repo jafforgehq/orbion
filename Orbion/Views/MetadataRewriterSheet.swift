@@ -24,10 +24,14 @@ struct MetadataRewriterSheet: View {
     @State private var errorMessage: String?
 
     private var activeKeywords: [String] {
-        app.trackedKeywords
-            .filter { $0.status == .active }
-            .map { $0.keyword }
-            .sorted()
+        Set(app.trackedKeywords
+            .filter { $0.status == .active && $0.country == app.country }
+            .map { $0.keyword }).sorted()
+    }
+
+    private var missingObservations: [String] {
+        let observed = Set(app.rankings.lazy.filter { $0.country == app.country }.map { $0.keyword })
+        return selectedKeywords.subtracting(observed).sorted()
     }
 
     private var currentText: String? {
@@ -59,6 +63,7 @@ struct MetadataRewriterSheet: View {
                 }
             }
             .pickerStyle(.segmented)
+            .disabled(isGenerating)
             .onChange(of: field) { _, _ in candidates = [] }
 
             if let current = currentText, !current.isEmpty {
@@ -74,9 +79,9 @@ struct MetadataRewriterSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Target keywords (pick 1-5)").font(.caption).foregroundStyle(.secondary)
+                Text("Target keywords · \(app.country.uppercased()) storefront (pick 1–5)").font(.caption).foregroundStyle(.secondary)
                 if activeKeywords.isEmpty {
-                    Text("No active keywords yet. Activate or add keywords on the Keywords tab first.")
+                    Text("Add or activate keywords for \(app.country.uppercased()) on the Keywords tab first.")
                         .font(.callout)
                         .foregroundStyle(.tertiary)
                 } else {
@@ -89,6 +94,12 @@ struct MetadataRewriterSheet: View {
                             }
                         }
                     }
+                    .disabled(isGenerating)
+                }
+                if !missingObservations.isEmpty {
+                    Text("Sync before copying to measure these keywords: \(missingObservations.joined(separator: ", ")).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -126,7 +137,7 @@ struct MetadataRewriterSheet: View {
                                 candidate: candidate,
                                 field: field,
                                 app: app,
-                                targetKeywords: Array(selectedKeywords)
+                                targetKeywords: selectedKeywords.sorted()
                             )
                         }
                     }
@@ -147,6 +158,7 @@ struct MetadataRewriterSheet: View {
     }
 
     private func toggle(_ kw: String) {
+        candidates = []
         if selectedKeywords.contains(kw) {
             selectedKeywords.remove(kw)
         } else if selectedKeywords.count < 5 {
@@ -160,7 +172,7 @@ struct MetadataRewriterSheet: View {
         do {
             candidates = try await MetadataRewriter.rewrite(
                 field: field,
-                targetKeywords: Array(selectedKeywords),
+                targetKeywords: selectedKeywords.sorted(),
                 currentText: currentText,
                 app: app
             )
@@ -199,6 +211,7 @@ private struct CandidateRow: View {
     let targetKeywords: [String]
 
     @State private var copied = false
+    @State private var trackingError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -225,6 +238,9 @@ private struct CandidateRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
+            if let trackingError {
+                Text(trackingError).font(.caption).foregroundStyle(.red)
+            }
             if let badge = trackingBadge {
                 trackingBadgeView(badge)
             }
@@ -250,15 +266,19 @@ private struct CandidateRow: View {
         let normalized = candidate.text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let priorChange = app.pendingChanges
             .filter { $0.fieldRaw == field.rawValue }
-            .first { existing in
+            .filter { existing in
                 let existingNorm = existing.candidateText.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
                 return existingNorm == normalized
             }
+            .max { $0.copiedAt < $1.copiedAt }
         guard let change = priorChange else { return nil }
-        if let outcome = decodeOutcome(change.outcomeJSON), let adoptedAt = change.adoptedAt {
+        if let outcome = change.verifiedOutcome, let adoptedAt = change.adoptedAt {
             return .adopted(adoptedAt: adoptedAt, outcome: outcome)
         }
         if let adoptedAt = change.adoptedAt {
+            if !OutcomeScorer.hasBaseline(change) {
+                return .unmeasured
+            }
             return .adoptedNoOutcomeYet(adoptedAt: adoptedAt)
         }
         return .copiedNotAdopted(copiedAt: change.copiedAt, manualField: !change.fieldIsAutoDetectable, change: change)
@@ -283,11 +303,17 @@ private struct CandidateRow: View {
                     .controlSize(.small)
                 }
             }
+        case .unmeasured:
+            Text("No verified starting observation for this storefront. No verdict available.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         case .adoptedNoOutcomeYet(let adoptedAt):
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.seal")
                     .foregroundStyle(.tint)
-                Text("Adopted \(adoptedAt.formatted(.relative(presentation: .named))) - outcome scoring kicks in at day 7")
+                Text(adoptedAt.addingTimeInterval(7 * 86_400) > .now
+                     ? "Adopted \(adoptedAt.formatted(.relative(presentation: .named))). First comparison after 7 days."
+                     : "No matching observations in the completed comparison windows.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -331,15 +357,14 @@ private struct CandidateRow: View {
         return "Adopted \(days)d ago - outcome inconclusive so far"
     }
 
-    private func decodeOutcome(_ data: Data?) -> OutcomeReport? {
-        guard let data else { return nil }
-        return try? JSONDecoder().decode(OutcomeReport.self, from: data)
-    }
-
     private func copyAndTrack() {
+        trackingError = nil
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(candidate.text, forType: .string)
-        copied = true
+        copied = NSPasteboard.general.setString(candidate.text, forType: .string)
+        guard copied else {
+            trackingError = "Couldn’t copy the draft. Try again."
+            return
+        }
 
         guard let persistedField = MetadataChangeField(rawValue: field.rawValue) else { return }
 
@@ -356,20 +381,28 @@ private struct CandidateRow: View {
         }
         if alreadyPending { return }
 
-        let baseline = OutcomeScorer.captureBaseline(targetKeywords: targetKeywords, app: app)
+        let copiedAt = Date.now
+        let baseline = OutcomeScorer.captureBaseline(targetKeywords: targetKeywords, app: app, at: copiedAt)
         let change = PendingMetadataChange(
             field: persistedField,
             candidateText: candidate.text,
             targetKeywords: targetKeywords,
             baselineRanksJSON: baseline,
+            copiedAt: copiedAt,
             app: app
         )
         context.insert(change)
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            context.delete(change)
+            trackingError = "Copied, but tracking could not be saved. \(error.localizedDescription)"
+        }
     }
 
     private enum TrackingBadgeInfo {
         case copiedNotAdopted(copiedAt: Date, manualField: Bool, change: PendingMetadataChange)
+        case unmeasured
         case adoptedNoOutcomeYet(adoptedAt: Date)
         case adopted(adoptedAt: Date, outcome: OutcomeReport)
     }
